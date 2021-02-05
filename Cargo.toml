@@ -5,3 +5,8 @@ authors = ["Robert Ignat <robert.ignat91@gmail.com>"]
 edition = "2018"
 
 [dependencies]
+serde_json = "1.0.61"
+
+[dependencies.serde]
+version = "1.0.120"
+features = ["derive"]
