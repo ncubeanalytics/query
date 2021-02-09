@@ -3,20 +3,21 @@
 use serde::Deserialize;
 use serde_json::Value;
 
-// define:
-// sort
-// metric
-// filter (including combinators)
-// drilldown
-
-#[derive(Deserialize)]
+#[derive(Debug, Deserialize)]
+#[cfg_attr(test, derive(PartialEq))]
 pub struct Query {
     pub metrics: Vec<Metric>,
+    #[serde(default)]
     pub drilldown: Vec<Drilldown>,
+    #[serde(default)]
     pub filters: Vec<Filter>,
+    #[serde(default)]
     pub source: Option<Box<Query>>,
+    #[serde(default)]
     pub sort: Vec<Sort>,
+    #[serde(default)]
     pub columns: Vec<String>,
+    #[serde(default)]
     pub limit: Option<u32>,
 }
 
@@ -140,6 +141,7 @@ pub enum FilterKind {
 }
 
 #[derive(Debug, Deserialize)]
+#[cfg_attr(test, derive(PartialEq))]
 pub struct Drilldown {
     pub name: Option<String>,
     pub field: String,
@@ -814,5 +816,199 @@ mod test {
     }
 
     #[test]
-    fn test_parse_query() {}
+    fn test_parse_query() {
+        let cases = [(
+            r#"
+            {
+                "metrics": [
+                    {
+                        "name": "custom_sum_name",
+                        "op": "sum",
+                        "fields": ["field_1", "field_2"]
+                    },
+                    {
+                        "op": "count_distinct",
+                        "fields": ["field_3"]
+                    },
+                    {
+                        "op": "last",
+                        "field": "field_name",
+                        "sort": [
+                            {
+                                "field": "another_field_name",
+                                "direction": "desc",
+                                "nulls": "first"
+                            }
+                        ]
+                    }
+                ],
+                "drilldown": [
+                    {
+                        "name": "custom_drilldown_name",
+                        "field": "field_4"
+                    },
+                    {
+                        "field": "field_5"
+                    }
+                ],
+                "filters": [
+                    {
+                        "field": "field_6",
+                        "gte": "2018-01-26T18:30:09Z"
+                    },
+                    {
+                        "field": "field_6",
+                        "lt": "2022-01-26T18:30:09Z"
+                    },
+                    {
+                        "field": "field_7",
+                        "equal": 100,
+                        "negate": true
+                    },
+                    {
+                        "or": [
+                            {
+                                "field": "field_x",
+                                "equal": 20
+                            },
+                            {
+                                "field": "field_x",
+                                "equal": 30
+                            }
+                        ]
+                    }
+                ],
+                "source": {
+                    "metrics": []
+                },
+                "sort": [
+                    {
+                        "field": "count_distinct_field_3",
+                        "direction": "desc"
+                    },
+                    {
+                        "field": "custom_sum_name",
+                        "nulls": "first"
+                    },
+                    {
+                        "field": "field_5"
+                    }
+                ],
+                "columns": ["field_5", "custom_sum_name", "count_distinct_field_3"],
+                "limit": 20
+            }
+            "#,
+            Query {
+                metrics: vec![
+                    Metric {
+                        name: Some("custom_sum_name".to_string()),
+                        op: MetricOp::Sum {
+                            fields: vec!["field_1".to_string(), "field_2".to_string()],
+                        },
+                        filters: vec![],
+                    },
+                    Metric {
+                        name: None,
+                        op: MetricOp::CountDistinct {
+                            fields: vec!["field_3".to_string()],
+                        },
+                        filters: vec![],
+                    },
+                    Metric {
+                        name: None,
+                        op: MetricOp::Last {
+                            field: "field_name".to_string(),
+                            sort: vec![Sort {
+                                field: "another_field_name".to_string(),
+                                direction: Direction::Desc,
+                                nulls: Nulls::First,
+                            }],
+                        },
+                        filters: vec![],
+                    },
+                ],
+                drilldown: vec![
+                    Drilldown {
+                        name: Some("custom_drilldown_name".to_string()),
+                        field: "field_4".to_string(),
+                    },
+                    Drilldown {
+                        name: None,
+                        field: "field_5".to_string(),
+                    },
+                ],
+                filters: vec![
+                    Filter {
+                        field: Some("field_6".to_string()),
+                        kind: FilterKind::Gte(json!("2018-01-26T18:30:09Z")),
+                        negate: false,
+                    },
+                    Filter {
+                        field: Some("field_6".to_string()),
+                        kind: FilterKind::Lt(json!("2022-01-26T18:30:09Z")),
+                        negate: false,
+                    },
+                    Filter {
+                        field: Some("field_7".to_string()),
+                        kind: FilterKind::Equal(json!(100)),
+                        negate: true,
+                    },
+                    Filter {
+                        field: None,
+                        kind: FilterKind::Or(vec![
+                            Filter {
+                                field: Some("field_x".to_string()),
+                                kind: FilterKind::Equal(json!(20)),
+                                negate: false,
+                            },
+                            Filter {
+                                field: Some("field_x".to_string()),
+                                kind: FilterKind::Equal(json!(30)),
+                                negate: false,
+                            },
+                        ]),
+                        negate: false,
+                    },
+                ],
+                source: Some(Box::new(Query {
+                    metrics: vec![],
+                    drilldown: vec![],
+                    filters: vec![],
+                    source: None,
+                    sort: vec![],
+                    columns: vec![],
+                    limit: None,
+                })),
+                sort: vec![
+                    Sort {
+                        field: "count_distinct_field_3".to_string(),
+                        direction: Direction::Desc,
+                        nulls: Nulls::Last,
+                    },
+                    Sort {
+                        field: "custom_sum_name".to_string(),
+                        direction: Direction::Asc,
+                        nulls: Nulls::First,
+                    },
+                    Sort {
+                        field: "field_5".to_string(),
+                        direction: Direction::Asc,
+                        nulls: Nulls::Last,
+                    },
+                ],
+                columns: vec![
+                    "field_5".to_string(),
+                    "custom_sum_name".to_string(),
+                    "count_distinct_field_3".to_string(),
+                ],
+                limit: Some(20),
+            },
+        )];
+
+        for (raw, query) in &cases {
+            let parsed: Query = serde_json::from_str(raw).unwrap();
+
+            assert_eq!(&parsed, query);
+        }
+    }
 }
