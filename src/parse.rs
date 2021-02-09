@@ -21,6 +21,7 @@ pub struct Query {
 }
 
 #[derive(Debug, Deserialize)]
+#[cfg_attr(test, derive(PartialEq))]
 pub struct Metric {
     pub name: Option<String>,
     #[serde(flatten)]
@@ -31,6 +32,7 @@ pub struct Metric {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "op")]
+#[cfg_attr(test, derive(PartialEq))]
 pub enum MetricOp {
     Sum {
         fields: Vec<String>,
@@ -48,23 +50,28 @@ pub enum MetricOp {
     },
     First {
         field: String,
+        #[serde(default)]
         sort: Vec<Sort>,
     },
     Last {
         field: String,
+        #[serde(default)]
         sort: Vec<Sort>,
     },
     Nth {
         field: String,
+        #[serde(default)]
         sort: Vec<Sort>,
         position: u32,
     },
     ArrayAgg {
         field: String,
+        #[serde(default)]
         sort: Vec<Sort>,
     },
     StringAgg {
         field: String,
+        #[serde(default)]
         sort: Vec<Sort>,
     },
 }
@@ -575,9 +582,236 @@ mod test {
         }
     }
 
-    // TODO:
     #[test]
-    fn test_parse_metric() {}
+    fn test_parse_metric() {
+        let cases = [
+            (
+                r#"
+                {
+                    "name": "test",
+                    "op": "sum",
+                    "fields": ["field_1", "field_2", "field_3"]
+                }
+                "#,
+                Metric {
+                    name: Some("test".to_string()),
+                    op: MetricOp::Sum {
+                        fields: vec![
+                            "field_1".to_string(),
+                            "field_2".to_string(),
+                            "field_3".to_string(),
+                        ],
+                    },
+                    filters: vec![],
+                },
+            ),
+            (
+                r#"
+                {
+                    "op": "avg",
+                    "field": "field_name"
+                }
+                "#,
+                Metric {
+                    name: None,
+                    op: MetricOp::Avg {
+                        field: "field_name".to_string(),
+                    },
+                    filters: vec![],
+                },
+            ),
+            (
+                r#"
+                {
+                    "op": "count_distinct",
+                    "fields": ["field_1", "field_2"]
+                }
+                "#,
+                Metric {
+                    name: None,
+                    op: MetricOp::CountDistinct {
+                        fields: vec!["field_1".to_string(), "field_2".to_string()],
+                    },
+                    filters: vec![],
+                },
+            ),
+            (
+                r#"
+                {
+                    "op": "row_count"
+                }
+                "#,
+                Metric {
+                    name: None,
+                    op: MetricOp::RowCount,
+                    filters: vec![],
+                },
+            ),
+            (
+                r#"
+                {
+                    "op": "percentile",
+                    "field": "test_field",
+                    "fractions": [0.1,0.2,0.3]
+                }
+                "#,
+                Metric {
+                    name: None,
+                    op: MetricOp::Percentile {
+                        field: "test_field".to_string(),
+                        fractions: vec![0.1, 0.2, 0.3],
+                    },
+                    filters: vec![],
+                },
+            ),
+            (
+                r#"
+                {
+                    "op": "first",
+                    "field": "field_name",
+                    "sort": [
+                        {
+                            "field": "another_field_name",
+                            "direction": "desc",
+                            "nulls": "first"
+                        },
+                        {
+                            "field": "yet_another_field_name"
+                        }
+                    ]
+                }
+                "#,
+                Metric {
+                    name: None,
+                    op: MetricOp::First {
+                        field: "field_name".to_string(),
+                        sort: vec![
+                            Sort {
+                                field: "another_field_name".to_string(),
+                                direction: Direction::Desc,
+                                nulls: Nulls::First,
+                            },
+                            Sort {
+                                field: "yet_another_field_name".to_string(),
+                                direction: Direction::Asc,
+                                nulls: Nulls::Last,
+                            },
+                        ],
+                    },
+                    filters: vec![],
+                },
+            ),
+            (
+                r#"
+                {
+                    "op": "last",
+                    "field": "field_name"
+                }
+                "#,
+                Metric {
+                    name: None,
+                    op: MetricOp::Last {
+                        field: "field_name".to_string(),
+                        sort: vec![],
+                    },
+                    filters: vec![],
+                },
+            ),
+            (
+                r#"
+                {
+                    "op": "nth",
+                    "field": "field_name",
+                    "position": 12
+                }
+                "#,
+                Metric {
+                    name: None,
+                    op: MetricOp::Nth {
+                        field: "field_name".to_string(),
+                        position: 12,
+                        sort: vec![],
+                    },
+                    filters: vec![],
+                },
+            ),
+            (
+                r#"
+                {
+                    "op": "array_agg",
+                    "field": "test"
+                }
+                "#,
+                Metric {
+                    name: None,
+                    op: MetricOp::ArrayAgg {
+                        field: "test".to_string(),
+                        sort: vec![],
+                    },
+                    filters: vec![],
+                },
+            ),
+            (
+                r#"
+                {
+                    "op": "string_agg",
+                    "field": "test_field"
+                }
+                "#,
+                Metric {
+                    name: None,
+                    op: MetricOp::StringAgg {
+                        field: "test_field".to_string(),
+                        sort: vec![],
+                    },
+                    filters: vec![],
+                },
+            ),
+            (
+                r#"
+                {
+                    "op": "sum",
+                    "fields": ["field"],
+                    "filters": [
+                        {
+                            "field": "name_of_field",
+                            "lte": 20
+                        },
+                        {
+                            "field": "name_of_another_field",
+                            "in": [1,2,3],
+                            "negate": true
+                        }
+                    ]
+                }
+                "#,
+                Metric {
+                    name: None,
+                    op: MetricOp::Sum {
+                        fields: vec!["field".to_string()],
+                    },
+                    filters: vec![
+                        Filter {
+                            field: Some("name_of_field".to_string()),
+                            kind: FilterKind::Lte(json!(20)),
+                            negate: false,
+                        },
+                        Filter {
+                            field: Some("name_of_another_field".to_string()),
+                            kind: FilterKind::In(vec![json!(1), json!(2), json!(3)]),
+                            negate: true,
+                        },
+                    ],
+                },
+            ),
+        ];
+
+        for (raw, metric) in &cases {
+            let parsed: Metric = serde_json::from_str(raw).unwrap();
+
+            assert_eq!(&parsed, metric);
+        }
+    }
 
     #[test]
     fn test_parse_query() {}
