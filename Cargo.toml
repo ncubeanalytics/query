@@ -7,10 +7,17 @@ edition = "2018"
 [dependencies]
 serde_json = "1.0.61"
 rdkafka = "0.25.0"
+tracing = "0.1.24"
+tracing-futures = "0.2.5"
+futures = "0.3.12"
 
 [dependencies.serde]
 version = "1.0.120"
 features = ["derive"]
+
+[dependencies.tokio]
+version = "1.2.0"
+features = ["rt", "sync", "macros"]
 
 [dependencies.common]
 path = "vendor/common"

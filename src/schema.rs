@@ -1,0 +1,302 @@
+//! Schema definition related logic, task and structs.
+
+use std::collections::HashMap;
+use std::fmt;
+use std::sync::Arc;
+
+use futures::StreamExt;
+use rdkafka::{
+    consumer::{Consumer, StreamConsumer},
+    message::{BorrowedMessage, Message},
+    topic_partition_list::{Offset, TopicPartitionList},
+    ClientConfig,
+};
+use serde::Deserialize;
+use tokio::{
+    select,
+    sync::{mpsc, oneshot},
+    task::{self, JoinHandle},
+};
+use tracing::{debug, error, error_span, trace, warn};
+
+use crate::config::{Config, KafkaConfig};
+use crate::error::{Error, Result};
+
+const CHAN_CAP: usize = 512;
+
+// TODO: if structs stay the same as in schema_validation, move them to common.
+
+/// Schema data, in the format sent by schema_push.
+#[derive(Debug, Deserialize)]
+pub struct SchemaRaw {
+    id: i64,
+    tenant_id: i64,
+    revisions: Vec<Revision>,
+}
+
+/// Schema data, using a HashMap to store revisions for faster access.
+#[derive(Debug, Deserialize)]
+#[serde(from = "SchemaRaw")]
+pub struct Schema {
+    pub(crate) id: i64,
+    pub(crate) tenant_id: i64,
+    pub(crate) revisions: HashMap<u32, Revision>,
+    pub(crate) latest_revision: u32,
+}
+
+impl From<SchemaRaw> for Schema {
+    fn from(sr: SchemaRaw) -> Schema {
+        let mut revisions = HashMap::with_capacity(sr.revisions.len());
+
+        let mut latest_revision = 0;
+
+        for revision in sr.revisions {
+            if revision.revision > latest_revision {
+                latest_revision = revision.revision;
+            }
+
+            revisions.insert(revision.revision, revision);
+        }
+
+        Schema {
+            id: sr.id,
+            tenant_id: sr.tenant_id,
+            revisions,
+            latest_revision,
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Revision {
+    pub(crate) revision: u32,
+    pub(crate) fields: Vec<Field>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Field {
+    pub(crate) name: String,
+    pub(crate) data_type: DataType,
+    pub(crate) required: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DataType {
+    Boolean,
+    Number,
+    Text,
+    Timestamp,
+}
+
+impl fmt::Display for DataType {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        use DataType::*;
+
+        match self {
+            Boolean => write!(f, "boolean"),
+            Number => write!(f, "number"),
+            Text => write!(f, "text"),
+            Timestamp => write!(f, "timestamp"),
+        }
+    }
+}
+
+/// Handler for task that handles in-memory schema definitions.
+pub struct SchemaTracker {
+    handle: JoinHandle<()>,
+    task_cmds: mpsc::Sender<TaskCmd>,
+}
+
+impl SchemaTracker {
+    pub async fn start(config: Arc<Config>) -> Result<SchemaTracker> {
+        // create kafka schema definition consumer
+        let mut consumer_config = ClientConfig::new();
+
+        consumer_config.set("bootstrap.servers", &config.kafka.servers);
+        consumer_config.set("group.id", &config.kafka.schemas_group_id);
+
+        let consumer = consumer_config.create()?;
+
+        let (task_cmds, cmds_rx) = mpsc::channel(CHAN_CAP);
+        let (startup_status_tx, startup_status_rx) = oneshot::channel();
+
+        // start task
+        let handle = task::spawn(schema_tracker_task(
+            config,
+            consumer,
+            cmds_rx,
+            startup_status_tx,
+        ));
+
+        // return the error if task startup fails
+        startup_status_rx
+            .await
+            .expect("Could not receive schema tracking task startup status")?;
+
+        Ok(SchemaTracker { handle, task_cmds })
+    }
+
+    // stop
+    // get schema definition
+}
+
+enum TaskCmd {
+    Stop,
+    Get(oneshot::Sender<Arc<Schema>>),
+}
+
+/// The task will first load all available schema definitions from Kafka.
+/// Once all schemas are loaded a signal will be sent through the oneshot
+/// startup status channel.
+async fn schema_tracker_task(
+    config: Arc<Config>,
+    consumer: StreamConsumer,
+    cmds_rx: mpsc::Receiver<TaskCmd>,
+    startup_status_tx: oneshot::Sender<Result<()>>,
+) {
+    // HashMap that will hold all schema definitions.
+    let mut schemas = HashMap::new();
+
+    // get high watermarks for schema topic to know how many schema definitions
+    // we need to consume
+    let (mut watermarks, assign_tpl) = match get_schemas_partitions(&consumer, &config.kafka) {
+        Ok(p) => p,
+        Err(err) => {
+            error!(%err, "Error fetching schemas topic details");
+
+            startup_status_tx
+                .send(Err(err))
+                .expect("Could not send startup error from schema tracking task");
+
+            return;
+        }
+    };
+
+    if let Err(err) = consumer.assign(&assign_tpl) {
+        error!(%err, "Error assigning schema topic partitions to consumer");
+
+        startup_status_tx
+            .send(Err(err.into()))
+            .expect("Could not send startup error from schema tracking task");
+
+        return;
+    }
+
+    schemas.reserve(schemas_cap(&watermarks));
+
+    let mut schema_stream = consumer.stream();
+
+    // consume schema definitions until all high watermarks are reached
+    while !watermarks.is_empty() {
+        let msg = match schema_stream.next().await {
+            Some(Ok(m)) => m,
+            Some(Err(err)) => {
+                error!(%err, "Error on initial loading of all schema definitions");
+
+                startup_status_tx
+                    .send(Err(err.into()))
+                    .expect("Could not send startup error from schema tracking task");
+
+                return;
+            }
+            None => {
+                error!("Received None from schema stream on initial loading of all schemas");
+
+                return;
+            }
+        };
+
+        let partition = msg.partition();
+        let offset = msg.offset();
+
+        if Some(offset + 1).as_ref() >= watermarks.get(&partition) {
+            watermarks.remove(&partition);
+        }
+
+        let schema = match schema_from_message(&msg) {
+            Ok(s) => s,
+            Err(err) => {
+                error!(%err, "Error parsing schema definition on initial loading of all schemas");
+
+                // continue with the other schemas
+                continue;
+            }
+        };
+
+        schemas.insert(schema.id, schema);
+    }
+
+    // notify that startup was successful
+    startup_status_tx
+        .send(Ok(()))
+        .expect("Could not send startup success signal from schema tracking task");
+
+    //select! {}
+}
+
+/// Returns a hash map of partition numbers to high watermarks and a list of
+/// topic partitions to use for consumer assignment.
+fn get_schemas_partitions(
+    consumer: &StreamConsumer,
+    config: &KafkaConfig,
+) -> Result<(HashMap<i32, i64>, TopicPartitionList)> {
+    let log_span = error_span!("get_schemas_watermarks" ,schemas_topic = %config.schemas_topic);
+    let _span_guard = log_span.enter();
+
+    debug!(topic = %config.schemas_topic, "Fetching watermarks for schema topic");
+
+    let metadata = consumer.fetch_metadata(Some(&config.schemas_topic), config.timeout)?;
+    let partitions = match metadata.topics().first() {
+        Some(topic) => topic.partitions(),
+        None => {
+            // if schema topic does not exist, there is no need for its
+            // watermarks
+
+            warn!("Schemas topic does not exist");
+            return Ok((HashMap::new(), TopicPartitionList::new()));
+        }
+    };
+
+    let mut watermarks = HashMap::with_capacity(partitions.len());
+    let mut tpl = TopicPartitionList::with_capacity(partitions.len());
+
+    for partition in partitions {
+        let partition = partition.id();
+
+        trace!(%partition, "Fetching schemas topic partition watermarks");
+
+        let (_, high_watermark) =
+            consumer.fetch_watermarks(&config.schemas_topic, partition, config.timeout)?;
+
+        // high watermark is the offset of the last consumable message in a
+        // partition +1;
+        // so if a high watermark is 0 it means the partition has no messages
+        if high_watermark > 0 {
+            watermarks.insert(partition, high_watermark);
+        }
+
+        tpl.add_partition_offset(&config.schemas_topic, partition, Offset::Beginning)?;
+    }
+
+    Ok((watermarks, tpl))
+}
+
+/// Calculate maximum capacity needed to load all initial schema definitions.
+fn schemas_cap(watermarks: &HashMap<i32, i64>) -> usize {
+    let mut cap = 0;
+
+    for (_, mut watermark) in watermarks {
+        // just in case...
+        if watermark.is_positive() {
+            cap += *watermark as usize
+        }
+    }
+
+    cap
+}
+
+fn schema_from_message(msg: &BorrowedMessage<'_>) -> Result<Schema> {
+    let data = msg.payload().ok_or(Error::no_payload(msg))?;
+    Ok(serde_json::from_slice(data)?)
+}
