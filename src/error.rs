@@ -19,6 +19,9 @@ pub enum Error {
         offset: i64,
     },
     SchemaStreamNone,
+    /// Used when the schema tracking task is closed before receiving a stop
+    /// command.
+    SchemasTaskClosed,
 }
 
 impl Error {
@@ -48,6 +51,7 @@ impl fmt::Display for Error {
                 topic, partition, offset,
             ),
             SchemaStreamNone => write!(f, "Schema definition stream returned None"),
+            SchemasTaskClosed => write!(f, "Schema tracking task stopped without a stop command"),
         }
     }
 }
@@ -61,6 +65,7 @@ impl StdError for Error {
             JSON(e) => Some(e),
             KafkaMessageNoPayload { .. } => None,
             SchemaStreamNone => None,
+            SchemasTaskClosed => None,
         }
     }
 }
