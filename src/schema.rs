@@ -7,6 +7,7 @@ use std::sync::Arc;
 use futures::StreamExt;
 use rdkafka::{
     consumer::{Consumer, StreamConsumer},
+    error::KafkaResult,
     message::{BorrowedMessage, Message},
     topic_partition_list::{Offset, TopicPartitionList},
     ClientConfig,
@@ -17,7 +18,7 @@ use tokio::{
     sync::{mpsc, oneshot},
     task::{self, JoinHandle},
 };
-use tracing::{debug, error, error_span, trace, warn};
+use tracing::{debug, error, error_span, info, trace, warn};
 
 use crate::config::{Config, KafkaConfig};
 use crate::error::{Error, Result};
@@ -137,13 +138,47 @@ impl SchemaTracker {
         Ok(SchemaTracker { handle, task_cmds })
     }
 
-    // stop
-    // get schema definition
+    pub async fn stop(self) -> Result<()> {
+        debug!("Sending stop command to schema tracking task");
+
+        self.task_cmds
+            .send(TaskCmd::Stop)
+            .await
+            .map_err(|_| Error::SchemasTaskClosed)?;
+
+        if let Err(err) = self.handle.await {
+            error!(%err, "Error joining schema tracking task");
+        }
+
+        info!("Schema tracking task stopped");
+
+        Ok(())
+    }
+
+    pub async fn get(&self, schema_id: i64) -> Result<Option<Arc<Schema>>> {
+        let (response, recv_response) = oneshot::channel();
+
+        self.task_cmds
+            .send(TaskCmd::Get {
+                schema_id,
+                response,
+            })
+            .await
+            .map_err(|_| Error::SchemasTaskClosed)?;
+
+        recv_response.await.map_err(|_| {
+            // means that the task is somehow closed
+            Error::SchemasTaskClosed
+        })
+    }
 }
 
 enum TaskCmd {
     Stop,
-    Get(oneshot::Sender<Arc<Schema>>),
+    Get {
+        schema_id: i64,
+        response: oneshot::Sender<Option<Arc<Schema>>>,
+    },
 }
 
 /// The task will first load all available schema definitions from Kafka.
@@ -152,11 +187,16 @@ enum TaskCmd {
 async fn schema_tracker_task(
     config: Arc<Config>,
     consumer: StreamConsumer,
-    cmds_rx: mpsc::Receiver<TaskCmd>,
+    mut cmds_rx: mpsc::Receiver<TaskCmd>,
     startup_status_tx: oneshot::Sender<Result<()>>,
 ) {
+    let log_span = error_span!("schema_tracker_task");
+    let _span_guard = log_span.enter();
+
     // HashMap that will hold all schema definitions.
     let mut schemas = HashMap::new();
+
+    debug!("Loading all available schema definitions");
 
     // get high watermarks for schema topic to know how many schema definitions
     // we need to consume
@@ -217,22 +257,52 @@ async fn schema_tracker_task(
         let schema = match schema_from_message(&msg) {
             Ok(s) => s,
             Err(err) => {
-                error!(%err, "Error parsing schema definition on initial loading of all schemas");
+                error!(
+                    %err,
+                    %partition,
+                    %offset,
+                    "Error parsing schema definition on initial loading of all schemas"
+                );
 
                 // continue with the other schemas
                 continue;
             }
         };
 
-        schemas.insert(schema.id, schema);
+        schemas.insert(schema.id, Arc::new(schema));
     }
+
+    info!("Loaded all available schema definitions");
 
     // notify that startup was successful
     startup_status_tx
         .send(Ok(()))
         .expect("Could not send startup success signal from schema tracking task");
 
-    //select! {}
+    select! {
+        // handle new schema definitions
+        Some(msg) = schema_stream.next() => if let Err(err) = handle_new_schema_msg(msg, &mut schemas) {
+            error!(%err, "Error handling new schema definition msg");
+        },
+
+        // handle commands
+        cmd = cmds_rx.recv() => match cmd {
+            Some(TaskCmd::Get{schema_id, response}) => {
+                if let Err(_) = response.send(schemas.get(&schema_id).cloned()) {
+                    error!(%schema_id, "Could not send get schema response through oneshot channel");
+                }
+            }
+
+            Some(TaskCmd::Stop) => {
+                debug!("Received stop command");
+                return;
+            }
+
+            None => {
+                error!("Received None command. Doing nothing");
+            }
+        }
+    }
 }
 
 /// Returns a hash map of partition numbers to high watermarks and a list of
@@ -282,11 +352,26 @@ fn get_schemas_partitions(
     Ok((watermarks, tpl))
 }
 
+fn handle_new_schema_msg(
+    msg: KafkaResult<BorrowedMessage<'_>>,
+    schemas: &mut HashMap<i64, Arc<Schema>>,
+) -> Result<()> {
+    let msg = msg?;
+
+    let log_span = error_span!(
+        "add_new_schema_definition",
+        partition = %msg.partition(),
+        offset = %msg.offset()
+    );
+
+    Ok(())
+}
+
 /// Calculate maximum capacity needed to load all initial schema definitions.
 fn schemas_cap(watermarks: &HashMap<i32, i64>) -> usize {
     let mut cap = 0;
 
-    for (_, mut watermark) in watermarks {
+    for (_, watermark) in watermarks {
         // just in case...
         if watermark.is_positive() {
             cap += *watermark as usize
