@@ -7,6 +7,10 @@ use rdkafka::{
 };
 use serde_json::Error as JSONError;
 
+mod validation;
+
+pub use validation::*;
+
 pub type Result<T> = std::result::Result<T, Error>;
 
 #[derive(Debug)]
