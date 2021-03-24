@@ -25,11 +25,9 @@ use crate::error::{Error, Result};
 
 const CHAN_CAP: usize = 512;
 
-// TODO: if structs stay the same as in schema_validation, move them to common.
-
 /// Schema data, in the format sent by schema_push.
 #[derive(Debug, Deserialize)]
-pub struct SchemaRaw {
+struct SchemaRaw {
     id: i64,
     tenant_id: i64,
     revisions: Vec<Revision>,
@@ -43,6 +41,14 @@ pub struct Schema {
     pub(crate) tenant_id: i64,
     pub(crate) revisions: HashMap<u32, Revision>,
     pub(crate) latest_revision: u32,
+}
+
+impl Schema {
+    /// Return the full latest revision, not just the latest revision number
+    /// found in `latest_revision`.
+    pub fn latest_rev(&self) -> Option<&Revision> {
+        self.revisions.get(&self.latest_revision)
+    }
 }
 
 impl From<SchemaRaw> for Schema {
@@ -69,9 +75,37 @@ impl From<SchemaRaw> for Schema {
 }
 
 #[derive(Debug, Deserialize)]
+struct RevisionRaw {
+    revision: u32,
+    fields: Vec<Field>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(from = "RevisionRaw")]
 pub struct Revision {
     pub(crate) revision: u32,
-    pub(crate) fields: Vec<Field>,
+    fields: HashMap<String, Field>,
+}
+
+impl Revision {
+    pub fn has_field(&self, field_name: &str) -> bool {
+        self.fields.contains_key(field_name)
+    }
+}
+
+impl From<RevisionRaw> for Revision {
+    fn from(rr: RevisionRaw) -> Revision {
+        let mut fields = HashMap::with_capacity(rr.fields.len());
+
+        for field in rr.fields.into_iter() {
+            fields.insert(field.name.clone(), field);
+        }
+
+        Revision {
+            revision: rr.revision,
+            fields,
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]
