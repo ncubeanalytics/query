@@ -1,7 +1,48 @@
 //! Util methods to work with query structs.
 //! Placed here to separate from parsing logic.
 
+use std::borrow::Cow;
+
 use crate::parse::*;
+
+/// Default metric default name capacity.
+const DEF_METRIC_NAME_CAP: usize = 64;
+
+impl Metric {
+    /// Compute a metric's default name.
+    ///
+    /// Default name starts with `metric_` followed by the metric op's name, and
+    /// the list of fields separated by `_`.
+    // FIXME: UNIT TEST
+    pub fn default_name(&self) -> String {
+        let mut name = String::with_capacity(DEF_METRIC_NAME_CAP);
+
+        name.push_str("metric_");
+        name.push_str(&self.op.name());
+        name.push('_');
+
+        for field in self.op.fields() {
+            name.push_str(field);
+            name.push('_');
+        }
+
+        // remove the last _
+        name.pop();
+
+        name
+    }
+
+    /// Get the metric's final name.
+    /// That is the user given name or, if metric has no user defined name,
+    /// it's `default_name`.
+    pub fn final_name(&self) -> Cow<str> {
+        if let Some(name) = &self.name {
+            Cow::Borrowed(name.as_str())
+        } else {
+            Cow::Owned(self.default_name())
+        }
+    }
+}
 
 impl MetricOp {
     /// Return an iterator over the operation's fields, if any.
