@@ -7,6 +7,9 @@ const DEF_SOURCE_CAP: usize = 16;
 /// Default query validation error capacity.
 const DEF_ERR_CAP: usize = 8;
 
+// TODO:
+// * validate that metrics with field lists have at least 1 field
+
 pub fn validate(query: &Query, schema: &Schema) -> ValidationResult<()> {
     // make a list of all the queries involved by going through all the
     // nested ones (sources);
