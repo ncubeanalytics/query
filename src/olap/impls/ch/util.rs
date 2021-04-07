@@ -17,9 +17,9 @@ const DEF_SQL_CAP: usize = 256;
 #[derive(Debug)]
 pub struct CHQuery {
     /// List of query params with name and value.
-    params: HashMap<String, String>,
+    pub params: HashMap<String, String>,
     /// The parametric SQL query.
-    sql: String,
+    pub sql: String,
 }
 
 impl CHQuery {
@@ -41,7 +41,7 @@ impl CHQuery {
 
     /// Add a metric to the sql and params of a Clickhouse query.
     /// Will prepend a comma if `leading_comma` is true.
-    pub fn add_metric(&mut self, metric: &Metric) {
+    fn add_metric(&mut self, metric: &Metric) {
         use MetricOp::*;
 
         let metric_name = format!("metric_{}", metric.final_name());
@@ -49,7 +49,7 @@ impl CHQuery {
         match &metric.op {
             Sum { fields } => {
                 self.sql.push_str("sum(");
-                self.add_metric_fields(&metric_name, &fields, "+");
+                self.add_metric_fields(&metric_name, &fields, '+');
             }
 
             Avg { field } => {
@@ -63,7 +63,7 @@ impl CHQuery {
 
             CountDistinct { fields } => {
                 self.sql.push_str("count(distinct ");
-                self.add_metric_fields(&metric_name, &fields, ",");
+                self.add_metric_fields(&metric_name, &fields, ',');
             }
 
             RowCount => {
@@ -83,7 +83,7 @@ impl CHQuery {
     }
 
     /// Add the list of metric fields to the sql query and parameters.
-    fn add_metric_fields(&mut self, metric_name: &str, fields: &[String], separator: &str) {
+    fn add_metric_fields(&mut self, metric_name: &str, fields: &[String], separator: char) {
         let mut fields = fields.iter();
 
         // add the first field without separator
@@ -97,7 +97,7 @@ impl CHQuery {
 
         // add the remaining fields with separator between them
         for field in fields {
-            self.sql.push_str(separator);
+            self.sql.push(separator);
 
             self.add_param(
                 &Self::metric_field_param_name(metric_name, field),
