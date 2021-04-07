@@ -5,6 +5,7 @@ use rdkafka::{
     error::KafkaError,
     message::{BorrowedMessage, Message},
 };
+use reqwest::Error as ReqError;
 use serde_json::Error as JSONError;
 
 mod validation;
@@ -22,6 +23,10 @@ pub enum Error {
         partition: i32,
         offset: i64,
     },
+    ClickhouseHTTP {
+        details: String,
+    },
+    Reqwest(ReqError),
     SchemaStreamNone,
     /// Used when the schema tracking task is closed before receiving a stop
     /// command.
@@ -34,6 +39,12 @@ impl Error {
             topic: msg.topic().to_string(),
             partition: msg.partition(),
             offset: msg.offset(),
+        }
+    }
+
+    pub fn ch_http(details: &str) -> Error {
+        Error::ClickhouseHTTP {
+            details: details.to_string(),
         }
     }
 }
@@ -54,6 +65,8 @@ impl fmt::Display for Error {
                 "Kafka message from topic {}, partition {}, offset {} has no payload",
                 topic, partition, offset,
             ),
+            ClickhouseHTTP { details } => write!(f, "Clickhouse HTTP client error: {}", details),
+            Reqwest(e) => write!(f, "Reqwest error: {}", e),
             SchemaStreamNone => write!(f, "Schema definition stream returned None"),
             SchemasTaskClosed => write!(f, "Schema tracking task stopped without a stop command"),
         }
@@ -68,6 +81,8 @@ impl StdError for Error {
             Kafka(e) => Some(e),
             JSON(e) => Some(e),
             KafkaMessageNoPayload { .. } => None,
+            ClickhouseHTTP { .. } => None,
+            Reqwest(e) => Some(e),
             SchemaStreamNone => None,
             SchemasTaskClosed => None,
         }
@@ -83,5 +98,11 @@ impl From<KafkaError> for Error {
 impl From<JSONError> for Error {
     fn from(e: JSONError) -> Error {
         Error::JSON(e)
+    }
+}
+
+impl From<ReqError> for Error {
+    fn from(e: ReqError) -> Error {
+        Error::Reqwest(e)
     }
 }
