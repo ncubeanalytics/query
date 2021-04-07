@@ -10,6 +10,7 @@ use common::{config::CommonConfig, logging::LoggingConfig};
 pub struct Config {
     pub logging: LoggingConfig,
     pub kafka: KafkaConfig,
+    pub clickhouse: ClickhouseConfig,
 }
 
 impl CommonConfig for Config {
@@ -26,6 +27,15 @@ pub struct KafkaConfig {
     pub timeout: Timeout,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct ClickhouseConfig {
+    pub host: String,
+    pub port: u16,
+    pub database: String,
+    pub user: Option<String>,
+    pub password: Option<String>,
+}
+
 impl Default for KafkaConfig {
     fn default() -> KafkaConfig {
         KafkaConfig {
@@ -34,6 +44,18 @@ impl Default for KafkaConfig {
             schemas_topic: "schemas".to_string(),
 
             timeout: Duration::from_secs(10).into(),
+        }
+    }
+}
+
+impl Default for ClickhouseConfig {
+    fn default() -> ClickhouseConfig {
+        ClickhouseConfig {
+            host: "localhost".to_string(),
+            port: 8123,
+            database: "default".to_string(),
+            user: None,
+            password: None,
         }
     }
 }
