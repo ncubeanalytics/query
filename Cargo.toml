@@ -12,6 +12,8 @@ tracing-futures = "0.2.5"
 futures = "0.3.12"
 url = "2.2.1"
 bytes = "1.0.1"
+warp = "0.3.1"
+hyper = "0.14.5"
 
 [dependencies.serde]
 version = "1.0.120"
@@ -19,7 +21,7 @@ features = ["derive"]
 
 [dependencies.tokio]
 version = "1.2.0"
-features = ["rt", "sync", "macros"]
+features = ["rt", "rt-multi-thread", "sync", "macros"]
 
 [dependencies.reqwest]
 version = "0.11.2"
