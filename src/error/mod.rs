@@ -1,5 +1,6 @@
 use std::error::Error as StdError;
 use std::fmt;
+use std::io::Error as IOError;
 
 use rdkafka::{
     error::KafkaError,
@@ -7,6 +8,9 @@ use rdkafka::{
 };
 use reqwest::Error as ReqError;
 use serde_json::Error as JSONError;
+
+use common::config::ConfigError;
+use common::logging::LoggingError;
 
 mod validation;
 
@@ -16,6 +20,9 @@ pub type Result<T> = std::result::Result<T, Error>;
 
 #[derive(Debug)]
 pub enum Error {
+    Config(ConfigError),
+    Logging(LoggingError),
+    IO(IOError),
     Kafka(KafkaError),
     JSON(JSONError),
     KafkaMessageNoPayload {
@@ -27,6 +34,7 @@ pub enum Error {
         details: String,
     },
     Reqwest(ReqError),
+    Validation(ValidationError),
     SchemaStreamNone,
     /// Used when the schema tracking task is closed before receiving a stop
     /// command.
@@ -54,6 +62,9 @@ impl fmt::Display for Error {
         use Error::*;
 
         match self {
+            Config(e) => write!(f, "Config error: {}", e),
+            Logging(e) => write!(f, "Logging error: {}", e),
+            IO(e) => write!(f, "IO error: {}", e),
             Kafka(e) => write!(f, "Kafka error: {}", e),
             JSON(e) => write!(f, "Error deserializing JSON: {}", e),
             KafkaMessageNoPayload {
@@ -67,6 +78,7 @@ impl fmt::Display for Error {
             ),
             ClickhouseHTTP { details } => write!(f, "Clickhouse HTTP client error: {}", details),
             Reqwest(e) => write!(f, "Reqwest error: {}", e),
+            Validation(e) => write!(f, "Validation error: {}", e),
             SchemaStreamNone => write!(f, "Schema definition stream returned None"),
             SchemasTaskClosed => write!(f, "Schema tracking task stopped without a stop command"),
         }
@@ -78,14 +90,36 @@ impl StdError for Error {
         use Error::*;
 
         match self {
+            Config(e) => Some(e),
+            Logging(e) => Some(e),
+            IO(e) => Some(e),
             Kafka(e) => Some(e),
             JSON(e) => Some(e),
             KafkaMessageNoPayload { .. } => None,
             ClickhouseHTTP { .. } => None,
             Reqwest(e) => Some(e),
+            Validation(e) => Some(e),
             SchemaStreamNone => None,
             SchemasTaskClosed => None,
         }
+    }
+}
+
+impl From<ConfigError> for Error {
+    fn from(e: ConfigError) -> Error {
+        Error::Config(e)
+    }
+}
+
+impl From<LoggingError> for Error {
+    fn from(e: LoggingError) -> Error {
+        Error::Logging(e)
+    }
+}
+
+impl From<IOError> for Error {
+    fn from(e: IOError) -> Error {
+        Error::IO(e)
     }
 }
 
@@ -104,5 +138,11 @@ impl From<JSONError> for Error {
 impl From<ReqError> for Error {
     fn from(e: ReqError) -> Error {
         Error::Reqwest(e)
+    }
+}
+
+impl From<ValidationError> for Error {
+    fn from(e: ValidationError) -> Error {
+        Error::Validation(e)
     }
 }

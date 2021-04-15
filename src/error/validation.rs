@@ -7,6 +7,9 @@ pub type ValidationResult<T> = std::result::Result<T, Vec<ValidationError>>;
 
 #[derive(Debug)]
 pub enum ValidationError {
+    SchemaNotFound {
+        schema_id: i64,
+    },
     MetricSchemaFieldNotFound {
         metric_op_name: String,
         field_name: String,
@@ -19,6 +22,10 @@ pub enum ValidationError {
 }
 
 impl ValidationError {
+    pub fn schema_not_found(schema_id: i64) -> ValidationError {
+        ValidationError::SchemaNotFound { schema_id }
+    }
+
     pub fn metric_schema_field_not_found(
         op: &MetricOp,
         field_name: &str,
@@ -44,6 +51,7 @@ impl fmt::Display for ValidationError {
         use ValidationError::*;
 
         match self {
+            SchemaNotFound { schema_id } => write!(f, "Schema with id {} not found", schema_id),
             MetricSchemaFieldNotFound {
                 metric_op_name,
                 field_name,
