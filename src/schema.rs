@@ -138,6 +138,7 @@ impl fmt::Display for DataType {
 }
 
 /// Handler for task that handles in-memory schema definitions.
+#[derive(Debug)]
 pub struct SchemaTracker {
     handle: JoinHandle<()>,
     task_cmds: mpsc::Sender<TaskCmd>,
@@ -150,6 +151,9 @@ impl SchemaTracker {
 
         consumer_config.set("bootstrap.servers", &config.kafka.servers);
         consumer_config.set("group.id", &config.kafka.schemas_group_id);
+
+        // avoid the "connect to ipv6 failed" error
+        consumer_config.set("broker.address.family", "v4");
 
         let consumer = consumer_config.create()?;
 
@@ -226,6 +230,8 @@ async fn schema_tracker_task(
 ) {
     let log_span = error_span!("schema_tracker_task");
     let _span_guard = log_span.enter();
+
+    info!("Starting schema definition tracker");
 
     // HashMap that will hold all schema definitions.
     let mut schemas = HashMap::new();
@@ -313,27 +319,29 @@ async fn schema_tracker_task(
         .send(Ok(()))
         .expect("Could not send startup success signal from schema tracking task");
 
-    select! {
-        // handle new schema definitions
-        Some(msg) = schema_stream.next() => if let Err(err) = handle_new_schema_msg(msg, &mut schemas) {
-            error!(%err, "Error handling new schema definition msg");
-        },
+    loop {
+        select! {
+            // handle new schema definitions
+            Some(msg) = schema_stream.next() => if let Err(err) = handle_new_schema_msg(msg, &mut schemas) {
+                error!(%err, "Error handling new schema definition msg");
+            },
 
-        // handle commands
-        cmd = cmds_rx.recv() => match cmd {
-            Some(TaskCmd::Get{schema_id, response}) => {
-                if let Err(_) = response.send(schemas.get(&schema_id).cloned()) {
-                    error!(%schema_id, "Could not send get schema response through oneshot channel");
+            // handle commands
+            cmd = cmds_rx.recv() => match cmd {
+                Some(TaskCmd::Get{schema_id, response}) => {
+                    if let Err(_) = response.send(schemas.get(&schema_id).cloned()) {
+                        error!(%schema_id, "Could not send get schema response through oneshot channel");
+                    }
                 }
-            }
 
-            Some(TaskCmd::Stop) => {
-                debug!("Received stop command");
-                return;
-            }
+                Some(TaskCmd::Stop) => {
+                    debug!("Received stop command");
+                    return;
+                }
 
-            None => {
-                error!("Received None command. Doing nothing");
+                None => {
+                    error!("Received None command. Doing nothing");
+                }
             }
         }
     }

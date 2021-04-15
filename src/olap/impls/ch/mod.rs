@@ -20,6 +20,7 @@ mod util;
 
 use util::*;
 
+#[derive(Debug)]
 pub struct Clickhouse {
     http: HTTPClient,
     url: Url,

@@ -5,6 +5,7 @@ use serde_json::Value;
 
 #[derive(Debug, Deserialize)]
 #[cfg_attr(test, derive(PartialEq))]
+#[serde(deny_unknown_fields)]
 pub struct Query {
     pub metrics: Vec<Metric>,
     #[serde(default)]
