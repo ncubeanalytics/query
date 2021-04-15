@@ -1,3 +1,4 @@
+use std::net::{SocketAddr, ToSocketAddrs};
 use std::time::Duration;
 
 use rdkafka::util::Timeout;
@@ -11,6 +12,7 @@ pub struct Config {
     pub logging: LoggingConfig,
     pub kafka: KafkaConfig,
     pub clickhouse: ClickhouseConfig,
+    pub http: HTTPConfig,
 }
 
 impl CommonConfig for Config {
@@ -36,6 +38,11 @@ pub struct ClickhouseConfig {
     pub password: Option<String>,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct HTTPConfig {
+    pub address: SocketAddr,
+}
+
 impl Default for KafkaConfig {
     fn default() -> KafkaConfig {
         KafkaConfig {
@@ -56,6 +63,14 @@ impl Default for ClickhouseConfig {
             database: "default".to_string(),
             user: None,
             password: None,
+        }
+    }
+}
+
+impl Default for HTTPConfig {
+    fn default() -> HTTPConfig {
+        HTTPConfig {
+            address: "localhost:9000".to_socket_addrs().unwrap().next().unwrap(),
         }
     }
 }
