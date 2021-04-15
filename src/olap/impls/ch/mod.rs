@@ -4,7 +4,7 @@ use std::convert::TryFrom;
 use std::sync::Arc;
 
 use bytes::Bytes;
-use futures::{Stream, TryFutureExt, TryStreamExt};
+use futures::{Stream, TryStreamExt};
 use reqwest::{
     header::{HeaderMap, HeaderValue},
     Client as HTTPClient,
@@ -72,7 +72,6 @@ impl Clickhouse {
             .query(&query.params)
             .body(query.sql)
             .send()
-            .map_err(Error::from)
             .await?
             .bytes_stream()
             .map_err(Error::from))
