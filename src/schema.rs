@@ -406,6 +406,16 @@ fn handle_new_schema_msg(
         offset = %msg.offset()
     );
 
+    let _span_guard = log_span.enter();
+
+    let schema = schema_from_message(&msg)?;
+
+    let schema_id = schema.id;
+
+    schemas.insert(schema.id, Arc::new(schema));
+
+    debug!(%schema_id, "Added schema definition");
+
     Ok(())
 }
 
