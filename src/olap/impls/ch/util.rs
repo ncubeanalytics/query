@@ -4,7 +4,7 @@ use crate::parse::{Metric, MetricOp, Query};
 use crate::schema::Schema;
 
 /// Default capacity for sql query String.
-const DEF_SQL_CAP: usize = 256;
+const DEF_SQL_CAP: usize = 1024;
 
 /// Clickhouse parameter const data types.
 
