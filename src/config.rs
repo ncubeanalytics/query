@@ -39,7 +39,7 @@ pub struct ClickhouseConfig {
 impl Default for KafkaConfig {
     fn default() -> KafkaConfig {
         KafkaConfig {
-            servers: "127.0.0.1".to_string(),
+            servers: "127.0.0.1:19092".to_string(),
             schemas_group_id: "query_api".to_string(),
             schemas_topic: "schemas".to_string(),
 
@@ -52,7 +52,7 @@ impl Default for ClickhouseConfig {
     fn default() -> ClickhouseConfig {
         ClickhouseConfig {
             host: "localhost".to_string(),
-            port: 8123,
+            port: 18123,
             database: "default".to_string(),
             user: None,
             password: None,
