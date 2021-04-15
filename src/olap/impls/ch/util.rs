@@ -15,14 +15,14 @@ const DEF_SQL_CAP: usize = 256;
 /// A struct that contains the SQL query and its params to be sent to
 /// Clickhouse.
 #[derive(Debug)]
-pub struct CHQuery {
+pub struct ClickhouseQuery {
     /// List of query params with name and value.
     pub params: HashMap<String, String>,
     /// The parametric SQL query.
     pub sql: String,
 }
 
-impl CHQuery {
+impl ClickhouseQuery {
     /// Add a list of metrics to the sql and params of a Clickhouse query.
     fn add_metrics(&mut self, metrics: &[Metric]) {
         let mut metrics = metrics.iter();
@@ -148,9 +148,9 @@ impl CHDataType {
 
 // TODO: if query and/or schema are not needed after this transformation, take
 // them by value.
-impl From<(&Query, &Schema)> for CHQuery {
-    fn from((query, schema): (&Query, &Schema)) -> CHQuery {
-        let mut ch_query = CHQuery {
+impl From<(&Query, &Schema)> for ClickhouseQuery {
+    fn from((query, schema): (&Query, &Schema)) -> ClickhouseQuery {
+        let mut ch_query = ClickhouseQuery {
             sql: String::with_capacity(DEF_SQL_CAP),
             params: HashMap::with_capacity(
                 query.metrics.len() + 1, // 1 for table name
@@ -340,7 +340,7 @@ mod test {
         };
 
         for (query, sql, params) in cases.iter() {
-            let ch_query = CHQuery::from((query, &schema));
+            let ch_query = ClickhouseQuery::from((query, &schema));
 
             assert_eq!(&ch_query.sql, sql);
             assert_eq!(&ch_query.params, params);

@@ -61,12 +61,15 @@ impl Clickhouse {
         query: &Query,
         schema: &Schema,
     ) -> Result<impl Stream<Item = Result<Bytes>>> {
-        let query = CHQuery::from((query, schema));
+        let query = ClickhouseQuery::from((query, schema));
 
         self.send_query(query).await
     }
 
-    async fn send_query(&self, query: CHQuery) -> Result<impl Stream<Item = Result<Bytes>>> {
+    async fn send_query(
+        &self,
+        query: ClickhouseQuery,
+    ) -> Result<impl Stream<Item = Result<Bytes>>> {
         Ok(self
             .http
             .post(self.url.clone())
