@@ -44,26 +44,24 @@ impl ClickhouseQuery {
     fn add_metric(&mut self, metric: &Metric) {
         use MetricOp::*;
 
-        let metric_name = format!("metric_{}", metric.final_name());
-
         match &metric.op {
             Sum { fields } => {
                 self.sql.push_str("sum(");
-                self.add_metric_fields(&metric_name, &fields, '+');
+                self.add_metric_fields(&fields, '+');
             }
 
             Avg { field } => {
                 self.sql.push_str("avg(");
                 self.add_param(
-                    &Self::metric_field_param_name(&metric_name, field),
+                    &Self::field_name(field),
                     field.clone(),
-                    CHDataType::Identifier,
+                    ClickhouseDataType::Identifier,
                 );
             }
 
             CountDistinct { fields } => {
                 self.sql.push_str("count(distinct ");
-                self.add_metric_fields(&metric_name, &fields, ',');
+                self.add_metric_fields(&fields, ',');
             }
 
             RowCount => {
@@ -83,13 +81,13 @@ impl ClickhouseQuery {
     }
 
     /// Add the list of metric fields to the sql query and parameters.
-    fn add_metric_fields(&mut self, metric_name: &str, fields: &[String], separator: char) {
+    fn add_metric_fields(&mut self, fields: &[String], separator: char) {
         let mut fields = fields.iter();
 
         // add the first field without separator
         if let Some(field) = fields.next() {
             self.add_param(
-                &Self::metric_field_param_name(metric_name, field),
+                &Self::field_name(field),
                 field.to_owned(),
                 CHDataType::Identifier,
             );
@@ -100,7 +98,7 @@ impl ClickhouseQuery {
             self.sql.push(separator);
 
             self.add_param(
-                &Self::metric_field_param_name(metric_name, field),
+                &Self::field_name(field),
                 field.to_owned(),
                 CHDataType::Identifier,
             );
@@ -125,8 +123,8 @@ impl ClickhouseQuery {
         self.params.insert(format!("param_{}", name), value);
     }
 
-    fn metric_field_param_name(metric_name: &str, field: &str) -> String {
-        format!("{}_field_{}", metric_name, field)
+    fn field_name(field: &str) -> String {
+        format!("field_{}", field)
     }
 }
 
@@ -196,16 +194,13 @@ mod test {
                     filters: vec![],
                 }]),
                 concat!(
-                    "SELECT sum({metric_sum_test_field_test:Identifier})\n",
+                    "SELECT sum({field_test:Identifier})\n",
                     "FROM {table_table_1:Identifier}\n",
                     "FORMAT JSON"
                 ),
                 HashMap::<String, String>::from_iter(
                     vec![
-                        (
-                            "param_metric_sum_test_field_test".to_string(),
-                            "test".to_string(),
-                        ),
+                        ("param_field_test".to_string(), "test".to_string()),
                         ("param_table_table_1".to_string(), "table_1".to_string()),
                     ]
                     .into_iter(),
@@ -220,15 +215,12 @@ mod test {
                     filters: vec![],
                 }]),
                 concat!(
-                    "SELECT avg({metric_avg_test_field_testing:Identifier})\n",
+                    "SELECT avg({field_testing:Identifier})\n",
                     "FROM {table_table_1:Identifier}\n",
                     "FORMAT JSON"
                 ),
                 HashMap::from_iter(vec![
-                    (
-                        "param_metric_avg_test_field_testing".to_string(),
-                        "testing".to_string(),
-                    ),
+                    ("param_field_testing".to_string(), "testing".to_string()),
                     ("param_table_table_1".to_string(), "table_1".to_string()),
                 ]),
             ),
@@ -241,20 +233,13 @@ mod test {
                     filters: vec![],
                 }]),
                 concat!(
-                    "SELECT count(distinct {metric_cd_test_field_cd1:Identifier},",
-                    "{metric_cd_test_field_cd2:Identifier})\n",
+                    "SELECT count(distinct {field_cd1:Identifier},{field_cd2:Identifier})\n",
                     "FROM {table_table_1:Identifier}\n",
                     "FORMAT JSON"
                 ),
                 HashMap::from_iter(vec![
-                    (
-                        "param_metric_cd_test_field_cd1".to_string(),
-                        "cd1".to_string(),
-                    ),
-                    (
-                        "param_metric_cd_test_field_cd2".to_string(),
-                        "cd2".to_string(),
-                    ),
+                    ("param_field_cd1".to_string(), "cd1".to_string()),
+                    ("param_field_cd2".to_string(), "cd2".to_string()),
                     ("param_table_table_1".to_string(), "table_1".to_string()),
                 ]),
             ),
@@ -304,27 +289,21 @@ mod test {
                 ]),
                 concat!(
                     "SELECT ",
-                    "sum({metric_sum_field_sum1:Identifier}+{metric_sum_field_sum2:Identifier}),",
-                    "avg({metric_avg_field_avg:Identifier}),",
-                    "count(distinct {metric_cd_field_cd1:Identifier},",
-                    "{metric_cd_field_cd2:Identifier}),",
+                    "sum({field_sum1:Identifier}+{field_sum2:Identifier}),",
+                    "avg({field_avg:Identifier}),",
+                    "count(distinct {field_cd1:Identifier},",
+                    "{field_cd2:Identifier}),",
                     "count()\n",
                     "FROM {table_table_1:Identifier}\n",
                     "FORMAT JSON"
                 ),
                 HashMap::from_iter(
                     vec![
-                        (
-                            "param_metric_sum_field_sum1".to_string(),
-                            "sum1".to_string(),
-                        ),
-                        (
-                            "param_metric_sum_field_sum2".to_string(),
-                            "sum2".to_string(),
-                        ),
-                        ("param_metric_avg_field_avg".to_string(), "avg".to_string()),
-                        ("param_metric_cd_field_cd1".to_string(), "cd1".to_string()),
-                        ("param_metric_cd_field_cd2".to_string(), "cd2".to_string()),
+                        ("param_field_sum1".to_string(), "sum1".to_string()),
+                        ("param_field_sum2".to_string(), "sum2".to_string()),
+                        ("param_field_avg".to_string(), "avg".to_string()),
+                        ("param_field_cd1".to_string(), "cd1".to_string()),
+                        ("param_field_cd2".to_string(), "cd2".to_string()),
                         ("param_table_table_1".to_string(), "table_1".to_string()),
                     ]
                     .into_iter(),
