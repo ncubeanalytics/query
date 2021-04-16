@@ -183,16 +183,12 @@ mod test {
     use std::iter::FromIterator;
 
     #[test]
-    fn test_metrics_ch_query() {
+    fn test_metrics_clickhouse_query() {
         let cases = [
             (
-                Query::with_metrics(vec![Metric {
-                    name: Some("sum_test".to_string()),
-                    op: MetricOp::Sum {
-                        fields: vec!["test".to_string()],
-                    },
-                    filters: vec![],
-                }]),
+                Query::with_metrics(vec![Metric::with_op(MetricOp::Sum {
+                    fields: vec!["test".to_string()],
+                })]),
                 concat!(
                     "SELECT sum({field_test:Identifier})\n",
                     "FROM {table_table_1:Identifier}\n",
@@ -207,13 +203,9 @@ mod test {
                 ),
             ),
             (
-                Query::with_metrics(vec![Metric {
-                    name: Some("avg_test".to_string()),
-                    op: MetricOp::Avg {
-                        field: "testing".to_string(),
-                    },
-                    filters: vec![],
-                }]),
+                Query::with_metrics(vec![Metric::with_op(MetricOp::Avg {
+                    field: "testing".to_string(),
+                })]),
                 concat!(
                     "SELECT avg({field_testing:Identifier})\n",
                     "FROM {table_table_1:Identifier}\n",
@@ -225,13 +217,9 @@ mod test {
                 ]),
             ),
             (
-                Query::with_metrics(vec![Metric {
-                    name: Some("cd_test".to_string()),
-                    op: MetricOp::CountDistinct {
-                        fields: vec!["cd1".to_string(), "cd2".to_string()],
-                    },
-                    filters: vec![],
-                }]),
+                Query::with_metrics(vec![Metric::with_op(MetricOp::CountDistinct {
+                    fields: vec!["cd1".to_string(), "cd2".to_string()],
+                })]),
                 concat!(
                     "SELECT count(distinct {field_cd1:Identifier},{field_cd2:Identifier})\n",
                     "FROM {table_table_1:Identifier}\n",
@@ -244,11 +232,7 @@ mod test {
                 ]),
             ),
             (
-                Query::with_metrics(vec![Metric {
-                    name: Some("rc_test".to_string()),
-                    op: MetricOp::RowCount,
-                    filters: vec![],
-                }]),
+                Query::with_metrics(vec![Metric::with_op(MetricOp::RowCount)]),
                 concat!(
                     "SELECT count()\n",
                     "FROM {table_table_1:Identifier}\n",
@@ -260,32 +244,16 @@ mod test {
             ),
             (
                 Query::with_metrics(vec![
-                    Metric {
-                        name: Some("sum".to_string()),
-                        op: MetricOp::Sum {
-                            fields: vec!["sum1".to_string(), "sum2".to_string()],
-                        },
-                        filters: vec![],
-                    },
-                    Metric {
-                        name: Some("avg".to_string()),
-                        op: MetricOp::Avg {
-                            field: "avg".to_string(),
-                        },
-                        filters: vec![],
-                    },
-                    Metric {
-                        name: Some("cd".to_string()),
-                        op: MetricOp::CountDistinct {
-                            fields: vec!["cd1".to_string(), "cd2".to_string()],
-                        },
-                        filters: vec![],
-                    },
-                    Metric {
-                        name: Some("rc".to_string()),
-                        op: MetricOp::RowCount,
-                        filters: vec![],
-                    },
+                    Metric::with_op(MetricOp::Sum {
+                        fields: vec!["sum1".to_string(), "sum2".to_string()],
+                    }),
+                    Metric::with_op(MetricOp::Avg {
+                        field: "avg".to_string(),
+                    }),
+                    Metric::with_op(MetricOp::CountDistinct {
+                        fields: vec!["cd1".to_string(), "cd2".to_string()],
+                    }),
+                    Metric::with_op(MetricOp::RowCount),
                 ]),
                 concat!(
                     "SELECT ",
@@ -311,18 +279,33 @@ mod test {
             ),
         ];
 
-        let schema = Schema {
-            id: 1,
-            tenant_id: 1,
-            revisions: HashMap::new(),
-            latest_revision: 0,
-        };
+        let schema = schema_1();
 
         for (query, sql, params) in cases.iter() {
             let ch_query = ClickhouseQuery::from((query, &schema));
 
             assert_eq!(&ch_query.sql, sql);
             assert_eq!(&ch_query.params, params);
+        }
+    }
+
+    /// Just return a schema with id 1.
+    fn schema_1() -> Schema {
+        Schema {
+            id: 1,
+            tenant_id: 1,
+            revisions: HashMap::new(),
+            latest_revision: 0,
+        }
+    }
+
+    impl Metric {
+        fn with_op(op: MetricOp) -> Metric {
+            Metric {
+                op,
+                name: None,
+                filters: vec![],
+            }
         }
     }
 
