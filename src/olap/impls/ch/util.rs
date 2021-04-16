@@ -89,7 +89,7 @@ impl ClickhouseQuery {
             self.add_param(
                 &Self::field_name(field),
                 field.to_owned(),
-                CHDataType::Identifier,
+                ClickhouseDataType::Identifier,
             );
         }
 
@@ -100,7 +100,7 @@ impl ClickhouseQuery {
             self.add_param(
                 &Self::field_name(field),
                 field.to_owned(),
-                CHDataType::Identifier,
+                ClickhouseDataType::Identifier,
             );
         }
     }
@@ -109,10 +109,10 @@ impl ClickhouseQuery {
     fn add_table(&mut self, name: &str) {
         let param_name = format!("table_{}", name);
 
-        self.add_param(&param_name, name.to_owned(), CHDataType::Identifier);
+        self.add_param(&param_name, name.to_owned(), ClickhouseDataType::Identifier);
     }
 
-    fn add_param(&mut self, name: &str, value: String, data_type: CHDataType) {
+    fn add_param(&mut self, name: &str, value: String, data_type: ClickhouseDataType) {
         // add {param_name:param_data_type} to the sql string
         self.sql.push('{');
         self.sql.push_str(&name);
@@ -128,15 +128,15 @@ impl ClickhouseQuery {
     }
 }
 
-enum CHDataType {
+enum ClickhouseDataType {
     Identifier,
 }
 
-impl CHDataType {
+impl ClickhouseDataType {
     const IDENTIFIER: &'static str = "Identifier";
 
     fn as_str(&self) -> &str {
-        use CHDataType::*;
+        use ClickhouseDataType::*;
 
         match self {
             Identifier => Self::IDENTIFIER,
