@@ -59,7 +59,7 @@ impl MetricOp {
             Avg { .. } => "avg",
             CountDistinct { .. } => "count_distinct",
             RowCount => "row_count",
-            Percentile { .. } => "percentile",
+            Quantile { .. } => "quantile",
             First { .. } => "first",
             Last { .. } => "last",
             Nth { .. } => "nth",
@@ -92,7 +92,7 @@ impl<'m> Iterator for MetricOpFields<'m> {
             Sum { fields } | CountDistinct { fields } => fields.get(self.index).map(String::as_str),
 
             Avg { field }
-            | Percentile { field, .. }
+            | Quantile { field, .. }
             | First { field, .. }
             | Last { field, .. }
             | Nth { field, .. }

@@ -71,7 +71,7 @@ impl ClickhouseQuery {
                 self.sql.push_str("count(")
             }
 
-            Percentile { .. }
+            Quantile { .. }
             | First { .. }
             | Last { .. }
             | Nth { .. }

@@ -46,7 +46,7 @@ pub enum MetricOp {
         fields: Vec<String>,
     },
     RowCount,
-    Percentile {
+    Quantile {
         field: String,
         fractions: Vec<f32>,
     },
@@ -653,14 +653,14 @@ mod test {
             (
                 r#"
                 {
-                    "op": "percentile",
+                    "op": "quantile",
                     "field": "test_field",
                     "fractions": [0.1,0.2,0.3]
                 }
                 "#,
                 Metric {
                     name: None,
-                    op: MetricOp::Percentile {
+                    op: MetricOp::Quantile {
                         field: "test_field".to_string(),
                         fractions: vec![0.1, 0.2, 0.3],
                     },
