@@ -48,7 +48,7 @@ pub enum MetricOp {
     RowCount,
     Quantile {
         field: String,
-        fractions: Vec<f32>,
+        fraction: f32,
     },
     First {
         field: String,
@@ -655,14 +655,14 @@ mod test {
                 {
                     "op": "quantile",
                     "field": "test_field",
-                    "fractions": [0.1,0.2,0.3]
+                    "fraction": 0.1
                 }
                 "#,
                 Metric {
                     name: None,
                     op: MetricOp::Quantile {
                         field: "test_field".to_string(),
-                        fractions: vec![0.1, 0.2, 0.3],
+                        fraction: 0.1,
                     },
                     filters: vec![],
                 },
