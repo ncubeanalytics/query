@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use crate::parse::{Metric, MetricOp, Query};
+use crate::parse::{Drilldown, Metric, MetricOp, Query};
 use crate::schema::Schema;
 
 /// Default capacity for sql query String.
@@ -105,6 +105,56 @@ impl ClickhouseQuery {
         }
     }
 
+    /// Add drilldown items to the select list.
+    /// Will also add the drilldown fields to the parameter map.
+    ///
+    /// Because metrics are required and are inserted after drilldowns, a
+    /// trailing comma will also be inserted.
+    fn add_drilldown_select(&mut self, drilldowns: &[Drilldown]) {
+        for drilldown in drilldowns {
+            let field = drilldown.field.clone();
+
+            self.add_param(
+                &Self::field_name(&field),
+                field,
+                ClickhouseDataType::Identifier,
+            );
+
+            self.sql.push(',');
+        }
+    }
+
+    /// Add the `GROUP BY` clause with the drilldown items.
+    /// Will not add the drilldown fields to the parameter map because they
+    /// should have already been added when adding the drilldowns to the select
+    /// items.
+    fn add_drilldown_group_by(&mut self, drilldowns: &[Drilldown]) {
+        if drilldowns.is_empty() {
+            return;
+        }
+
+        self.sql.push_str("\nGROUP BY ");
+
+        let mut drilldowns = drilldowns.iter();
+
+        // insert first one without a leading comma
+        if let Some(drilldown) = drilldowns.next() {
+            self.add_sql_param(
+                &Self::field_name(&drilldown.field),
+                ClickhouseDataType::Identifier,
+            );
+        }
+
+        for drilldown in drilldowns {
+            self.sql.push(',');
+
+            self.add_sql_param(
+                &Self::field_name(&drilldown.field),
+                ClickhouseDataType::Identifier,
+            );
+        }
+    }
+
     /// Add a table name to the query.
     fn add_table(&mut self, name: &str) {
         let param_name = format!("table_{}", name);
@@ -112,15 +162,22 @@ impl ClickhouseQuery {
         self.add_param(&param_name, name.to_owned(), ClickhouseDataType::Identifier);
     }
 
+    /// Add the param to the sql query and the params map.
     fn add_param(&mut self, name: &str, value: String, data_type: ClickhouseDataType) {
+        self.add_sql_param(name, data_type);
+
+        self.params.insert(format!("param_{}", name), value);
+    }
+
+    /// Add a param only to the sql query.
+
+    fn add_sql_param(&mut self, name: &str, data_type: ClickhouseDataType) {
         // add {param_name:param_data_type} to the sql string
         self.sql.push('{');
         self.sql.push_str(&name);
         self.sql.push(':');
         self.sql.push_str(data_type.as_str());
         self.sql.push('}');
-
-        self.params.insert(format!("param_{}", name), value);
     }
 
     fn field_name(field: &str) -> String {
@@ -157,12 +214,17 @@ impl From<(&Query, &Schema)> for ClickhouseQuery {
 
         ch_query.sql.push_str("SELECT ");
 
+        // select items
+        ch_query.add_drilldown_select(&query.drilldown);
         ch_query.add_metrics(&query.metrics);
 
         ch_query.sql.push_str("\nFROM ");
 
         // insert schema table name
         ch_query.add_table(&schema.table_name());
+
+        // group by
+        ch_query.add_drilldown_group_by(&query.drilldown);
 
         ch_query.sql.push_str("\nFORMAT JSON");
 
