@@ -6,7 +6,7 @@ use std::borrow::Cow;
 use crate::parse::*;
 
 /// Default metric default name capacity.
-const DEF_METRIC_NAME_CAP: usize = 64;
+const DEF_NAME_CAP: usize = 64;
 
 impl Metric {
     /// Compute a metric's default name.
@@ -15,7 +15,7 @@ impl Metric {
     /// the list of fields separated by `_`.
     // FIXME: UNIT TEST
     pub fn default_name(&self) -> String {
-        let mut name = String::with_capacity(DEF_METRIC_NAME_CAP);
+        let mut name = String::with_capacity(DEF_NAME_CAP);
 
         name.push_str("metric_");
         name.push_str(&self.op.name());
@@ -35,6 +35,29 @@ impl Metric {
     /// Get the metric's final name.
     /// That is the user given name or, if metric has no user defined name,
     /// it's `default_name`.
+    pub fn final_name(&self) -> Cow<str> {
+        if let Some(name) = &self.name {
+            Cow::Borrowed(name.as_str())
+        } else {
+            Cow::Owned(self.default_name())
+        }
+    }
+}
+
+impl Drilldown {
+    /// Default name starts with `drilldown_` followed by the drilldown's field
+    /// name.
+    fn default_name(&self) -> String {
+        let mut name = String::with_capacity(DEF_NAME_CAP);
+
+        name.push_str("drilldown_");
+        name.push_str(&self.field);
+
+        name
+    }
+
+    /// Get the drilldown's final name.
+    /// Either the user given name if given or the default one.
     pub fn final_name(&self) -> Cow<str> {
         if let Some(name) = &self.name {
             Cow::Borrowed(name.as_str())
