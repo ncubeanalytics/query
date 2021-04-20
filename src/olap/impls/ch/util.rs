@@ -351,6 +351,89 @@ mod test {
         }
     }
 
+    #[test]
+    fn test_drilldown_clickhouse_query() {
+        let cases = [
+            (
+                Query::with_metrics(vec![Metric::with_op(MetricOp::RowCount)]),
+                concat!(
+                    "SELECT count()\n",
+                    "FROM {table_table_1:Identifier}\n",
+                    "FORMAT JSON"
+                ),
+                HashMap::<String, String>::from_iter(
+                    vec![("param_table_table_1".to_string(), "table_1".to_string())].into_iter(),
+                ),
+            ),
+            (
+                Query::with_drilldown(
+                    vec![Metric::with_op(MetricOp::RowCount)],
+                    vec![Drilldown::with_field("test_drilldown")],
+                ),
+                concat!(
+                    "SELECT {field_test_drilldown:Identifier},count()\n",
+                    "FROM {table_table_1:Identifier}\n",
+                    "GROUP BY {field_test_drilldown:Identifier}\n",
+                    "FORMAT JSON"
+                ),
+                HashMap::from_iter(vec![
+                    (
+                        "param_field_test_drilldown".to_string(),
+                        "test_drilldown".to_string(),
+                    ),
+                    ("param_table_table_1".to_string(), "table_1".to_string()),
+                ]),
+            ),
+            (
+                Query::with_drilldown(
+                    vec![Metric::with_op(MetricOp::Avg {
+                        field: "test_field".to_string(),
+                    })],
+                    vec![
+                        Drilldown::with_field("test_field"),
+                        Drilldown::with_field("test_drilldown_1"),
+                        Drilldown::with_field("test_drilldown_2"),
+                    ],
+                ),
+                concat!(
+                    "SELECT {field_test_field:Identifier},{field_test_drilldown_1:Identifier},",
+                    "{field_test_drilldown_2:Identifier},avg({field_test_field:Identifier})\n",
+                    "FROM {table_table_1:Identifier}\n",
+                    "GROUP BY {field_test_field:Identifier},{field_test_drilldown_1:Identifier},",
+                    "{field_test_drilldown_2:Identifier}\n",
+                    "FORMAT JSON"
+                ),
+                HashMap::from_iter(
+                    vec![
+                        (
+                            "param_field_test_field".to_string(),
+                            "test_field".to_string(),
+                        ),
+                        (
+                            "param_field_test_drilldown_1".to_string(),
+                            "test_drilldown_1".to_string(),
+                        ),
+                        (
+                            "param_field_test_drilldown_2".to_string(),
+                            "test_drilldown_2".to_string(),
+                        ),
+                        ("param_table_table_1".to_string(), "table_1".to_string()),
+                    ]
+                    .into_iter(),
+                ),
+            ),
+        ];
+
+        let schema = schema_1();
+
+        for (query, sql, params) in cases.iter() {
+            let ch_query = ClickhouseQuery::from((query, &schema));
+
+            assert_eq!(&ch_query.sql, sql);
+            assert_eq!(&ch_query.params, params);
+        }
+    }
+
     /// Just return a schema with id 1.
     fn schema_1() -> Schema {
         Schema {
@@ -371,6 +454,15 @@ mod test {
         }
     }
 
+    impl Drilldown {
+        fn with_field(field: &str) -> Drilldown {
+            Drilldown {
+                name: None,
+                field: field.to_string(),
+            }
+        }
+    }
+
     impl Query {
         fn with_metrics(metrics: Vec<Metric>) -> Query {
             Query {
@@ -381,6 +473,13 @@ mod test {
                 sort: Vec::new(),
                 columns: Vec::new(),
                 limit: None,
+            }
+        }
+
+        fn with_drilldown(metrics: Vec<Metric>, drilldown: Vec<Drilldown>) -> Query {
+            Query {
+                drilldown,
+                ..Query::with_metrics(metrics)
             }
         }
     }
