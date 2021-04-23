@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 
-use crate::parse::{Drilldown, Metric, MetricOp, Query};
+use serde_json::Value;
+
+use crate::parse::{Drilldown, Filter, FilterKind, Metric, MetricOp, Query};
 use crate::schema::Schema;
 
 /// Default capacity for sql query String.
@@ -20,6 +22,8 @@ pub struct ClickhouseQuery {
     pub params: HashMap<String, String>,
     /// The parametric SQL query.
     pub sql: String,
+    /// Used to make sure that each filter value param has a unique name.
+    filter_counter: u32,
 }
 
 impl ClickhouseQuery {
@@ -155,6 +159,219 @@ impl ClickhouseQuery {
         }
     }
 
+    /// Add the `WHERE` clause with the filters if any.
+    fn add_filters_where(&mut self, filters: &[Filter]) {
+        if !filters.is_empty() {
+            self.sql.push_str("\nWHERE ");
+            self.add_filters(filters, FilterSeparator::And);
+        }
+    }
+
+    /// Add the list of filters.
+    fn add_filters(&mut self, filters: &[Filter], separator: FilterSeparator) {
+        let mut filters = filters.iter();
+
+        if let Some(filter) = filters.next() {
+            self.add_filter(filter);
+        }
+
+        for filter in filters {
+            self.sql.push_str(separator.as_str());
+
+            self.add_filter(filter)
+        }
+    }
+
+    /// Add a filter and its params to the query.
+    fn add_filter(&mut self, filter: &Filter) {
+        match &filter.kind {
+            FilterKind::And(filters) => {
+                self.add_combinator_filter(filter, &filters, FilterSeparator::And);
+            }
+
+            FilterKind::Or(filters) => {
+                self.add_combinator_filter(filter, &filters, FilterSeparator::Or);
+            }
+
+            FilterKind::Equal(value) => {
+                if let Some(field) = filter.field.as_ref() {
+                    self.add_param(
+                        &Self::field_name(field),
+                        field.clone(),
+                        ClickhouseDataType::Identifier,
+                    );
+
+                    // comparing to NULL is done using `IS [NOT] NULL`, not `=`
+                    if value.is_null() {
+                        self.sql.push_str(" IS");
+
+                        if filter.negate {
+                            self.sql.push_str(" NOT");
+                        }
+
+                        self.sql.push_str(" NULL")
+                    } else {
+                        if filter.negate {
+                            self.sql.push('!');
+                        }
+
+                        self.sql.push('=');
+
+                        let value_name = &self.filter_value_name(filter);
+
+                        self.add_param(
+                            value_name,
+                            Self::value_string(value),
+                            ClickhouseDataType::from(value),
+                        );
+                    }
+                }
+            }
+
+            FilterKind::In(values) => {
+                if let Some(field) = filter.field.as_ref() {
+                    self.add_param(
+                        &Self::field_name(field),
+                        field.clone(),
+                        ClickhouseDataType::Identifier,
+                    );
+
+                    if filter.negate {
+                        self.sql.push_str(" NOT");
+                    }
+
+                    self.sql.push_str(" IN[");
+
+                    let mut values = values.iter();
+
+                    if let Some(value) = values.next() {
+                        let value_name = &self.filter_value_name(filter);
+
+                        self.add_param(
+                            value_name,
+                            Self::value_string(value),
+                            ClickhouseDataType::from(value),
+                        );
+                    }
+
+                    for value in values {
+                        self.sql.push(',');
+
+                        let value_name = &self.filter_value_name(filter);
+
+                        self.add_param(
+                            value_name,
+                            Self::value_string(value),
+                            ClickhouseDataType::from(value),
+                        )
+                    }
+
+                    self.sql.push(']');
+                }
+            }
+
+            FilterKind::Lt(value) => {
+                self.add_comparison_filter(filter, &value, "<");
+            }
+
+            FilterKind::Lte(value) => {
+                self.add_comparison_filter(filter, &value, "<=");
+            }
+
+            FilterKind::Gt(value) => {
+                self.add_comparison_filter(filter, &value, ">");
+            }
+
+            FilterKind::Gte(value) => {
+                self.add_comparison_filter(filter, &value, ">=");
+            }
+
+            FilterKind::Range([low_value, high_value]) => {
+                if let Some(field) = &filter.field {
+                    if filter.negate {
+                        self.sql.push_str("NOT");
+                    }
+
+                    self.sql.push('(');
+
+                    let field_name = &Self::field_name(field);
+
+                    self.add_param(field_name, field.clone(), ClickhouseDataType::Identifier);
+
+                    self.sql.push('>');
+
+                    let low_value_name = &self.filter_value_name(filter);
+
+                    self.add_param(
+                        low_value_name,
+                        Self::value_string(low_value),
+                        ClickhouseDataType::from(low_value),
+                    );
+
+                    self.sql.push_str(" AND ");
+
+                    // field has been added to param map already
+                    self.add_sql_param(field_name, ClickhouseDataType::Identifier);
+
+                    self.sql.push('<');
+
+                    let high_value_name = &self.filter_value_name(filter);
+
+                    self.add_param(
+                        high_value_name,
+                        Self::value_string(high_value),
+                        ClickhouseDataType::from(high_value),
+                    );
+
+                    self.sql.push(')');
+                }
+            }
+        }
+    }
+
+    /// Add a comparison filter to the query. (>, >=, <, <=)
+    fn add_comparison_filter(&mut self, filter: &Filter, value: &Value, comparator: &str) {
+        if let Some(field) = filter.field.as_ref() {
+            if filter.negate {
+                self.sql.push_str("NOT ")
+            }
+
+            self.add_param(
+                &Self::field_name(field),
+                field.clone(),
+                ClickhouseDataType::Identifier,
+            );
+
+            self.sql.push_str(comparator);
+
+            let value_name = &self.filter_value_name(filter);
+
+            self.add_param(
+                value_name,
+                Self::value_string(value),
+                ClickhouseDataType::from(value),
+            );
+        }
+    }
+
+    /// Add a combinator filter to the query. (AND/OR)
+    fn add_combinator_filter(
+        &mut self,
+        filter: &Filter,
+        subfilters: &[Filter],
+        separator: FilterSeparator,
+    ) {
+        if filter.negate {
+            self.sql.push_str("NOT");
+        }
+
+        self.sql.push('(');
+
+        self.add_filters(subfilters, separator);
+
+        self.sql.push(')');
+    }
+
     /// Add a table name to the query.
     fn add_table(&mut self, name: &str) {
         let param_name = format!("table_{}", name);
@@ -170,7 +387,6 @@ impl ClickhouseQuery {
     }
 
     /// Add a param only to the sql query.
-
     fn add_sql_param(&mut self, name: &str, data_type: ClickhouseDataType) {
         // add {param_name:param_data_type} to the sql string
         self.sql.push('{');
@@ -180,6 +396,36 @@ impl ClickhouseQuery {
         self.sql.push('}');
     }
 
+    /// Create a (query level) unique name for a filter value.
+    fn filter_value_name(&mut self, filter: &Filter) -> String {
+        format!(
+            "filter_{}_{}_value",
+            self.get_filter_id(),
+            filter.default_name()
+        )
+    }
+
+    /// Get and increment the filter counter value.
+    fn get_filter_id(&mut self) -> u32 {
+        let id = self.filter_counter;
+
+        self.filter_counter += 1;
+
+        id
+    }
+
+    /// If a JSON Value is a string `to_string` will return it inside double
+    /// quotes.
+    /// e.g.: Value::String("hello").to_string() will return "\"hello\"".
+    /// We don't want the string to be quoted, so we need to handle string
+    /// Values differently.
+    fn value_string(value: &Value) -> String {
+        match value {
+            Value::String(s) => s.clone(),
+            _ => value.to_string(),
+        }
+    }
+
     fn field_name(field: &str) -> String {
         format!("field_{}", field)
     }
@@ -187,16 +433,58 @@ impl ClickhouseQuery {
 
 enum ClickhouseDataType {
     Identifier,
+    Bool,
+    Double,
+    Text,
 }
 
 impl ClickhouseDataType {
     const IDENTIFIER: &'static str = "Identifier";
+    const BOOL: &'static str = "Bool";
+    const DOUBLE: &'static str = "Double";
+    const TEXT: &'static str = "Text";
 
     fn as_str(&self) -> &str {
         use ClickhouseDataType::*;
 
         match self {
             Identifier => Self::IDENTIFIER,
+            Bool => Self::BOOL,
+            Double => Self::DOUBLE,
+            Text => Self::TEXT,
+        }
+    }
+}
+
+impl From<&Value> for ClickhouseDataType {
+    /// Translate JSON type to Clickhouse data type.
+    fn from(value: &Value) -> ClickhouseDataType {
+        match value {
+            Value::Bool(_) => ClickhouseDataType::Bool,
+            Value::Number(_) => ClickhouseDataType::Double,
+            Value::String(_) => ClickhouseDataType::Text,
+            // validation should make sure that no other Value variants go
+            // through
+            _ => ClickhouseDataType::Text,
+        }
+    }
+}
+
+enum FilterSeparator {
+    And,
+    Or,
+}
+
+impl FilterSeparator {
+    const AND: &'static str = " AND ";
+    const OR: &'static str = " OR ";
+
+    fn as_str(&self) -> &str {
+        use FilterSeparator::*;
+
+        match self {
+            And => Self::AND,
+            Or => Self::OR,
         }
     }
 }
@@ -210,6 +498,7 @@ impl From<(&Query, &Schema)> for ClickhouseQuery {
             params: HashMap::with_capacity(
                 query.metrics.len() + 1, // 1 for table name
             ),
+            filter_counter: 0,
         };
 
         ch_query.sql.push_str("SELECT ");
@@ -222,6 +511,9 @@ impl From<(&Query, &Schema)> for ClickhouseQuery {
 
         // insert schema table name
         ch_query.add_table(&schema.table_name());
+
+        // where (filters)
+        ch_query.add_filters_where(&query.filters);
 
         // group by
         ch_query.add_drilldown_group_by(&query.drilldown);
