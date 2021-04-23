@@ -9,6 +9,11 @@ const DEF_ERR_CAP: usize = 8;
 
 // TODO:
 // * validate that metrics with field lists have at least 1 field
+// * validate that filter values respect field data types
+// * validate that AND/OR filters have at least 2 subfilters
+// * validate that In filter has at least one value
+// * validate that non-combinator filters have fields
+// * validate that AND/OR filters have no field
 
 pub fn validate(query: &Query, schema: &Schema) -> ValidationResult<()> {
     // make a list of all the queries involved by going through all the
