@@ -67,6 +67,49 @@ impl Drilldown {
     }
 }
 
+impl Filter {
+    /// Default filter name starts with `filter_` followed by field if any,
+    /// `not` if negated and kind name.
+    ///
+    /// Filter names are **not unique** within the same query.
+    pub fn default_name(&self) -> String {
+        let mut name = String::with_capacity(DEF_NAME_CAP);
+
+        name.push_str("filter_");
+
+        if let Some(field) = &self.field {
+            name.push_str(&field);
+            name.push('_');
+        }
+
+        if self.negate {
+            name.push_str("not_");
+        }
+
+        name.push_str(self.kind.as_str());
+
+        name
+    }
+}
+
+impl FilterKind {
+    fn as_str(&self) -> &str {
+        use FilterKind::*;
+
+        match self {
+            And(_) => "and",
+            Or(_) => "or",
+            Equal(_) => "equal",
+            In(_) => "in",
+            Lt(_) => "lt",
+            Lte(_) => "lte",
+            Gt(_) => "gt",
+            Gte(_) => "gte",
+            Range(_) => "range",
+        }
+    }
+}
+
 impl MetricOp {
     /// Return an iterator over the operation's fields, if any.
     pub fn fields(&self) -> MetricOpFields {
