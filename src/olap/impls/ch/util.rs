@@ -540,9 +540,9 @@ mod test {
     fn test_metrics_clickhouse_query() {
         let cases = [
             (
-                Query::with_metrics(vec![Metric::with_op(MetricOp::Sum {
+                Query::with_metric_ops(vec![MetricOp::Sum {
                     fields: vec!["test".to_string()],
-                })]),
+                }]),
                 concat!(
                     "SELECT sum({field_test:Identifier})\n",
                     "FROM {table_table_1:Identifier}\n",
@@ -557,9 +557,9 @@ mod test {
                 ),
             ),
             (
-                Query::with_metrics(vec![Metric::with_op(MetricOp::Avg {
+                Query::with_metric_ops(vec![MetricOp::Avg {
                     field: "testing".to_string(),
-                })]),
+                }]),
                 concat!(
                     "SELECT avg({field_testing:Identifier})\n",
                     "FROM {table_table_1:Identifier}\n",
@@ -571,9 +571,9 @@ mod test {
                 ]),
             ),
             (
-                Query::with_metrics(vec![Metric::with_op(MetricOp::CountDistinct {
+                Query::with_metric_ops(vec![MetricOp::CountDistinct {
                     fields: vec!["cd1".to_string(), "cd2".to_string()],
-                })]),
+                }]),
                 concat!(
                     "SELECT count(distinct {field_cd1:Identifier},{field_cd2:Identifier})\n",
                     "FROM {table_table_1:Identifier}\n",
@@ -586,7 +586,7 @@ mod test {
                 ]),
             ),
             (
-                Query::with_metrics(vec![Metric::with_op(MetricOp::RowCount)]),
+                Query::with_metric_ops(vec![MetricOp::RowCount]),
                 concat!(
                     "SELECT count()\n",
                     "FROM {table_table_1:Identifier}\n",
@@ -597,17 +597,17 @@ mod test {
                 ),
             ),
             (
-                Query::with_metrics(vec![
-                    Metric::with_op(MetricOp::Sum {
+                Query::with_metric_ops(vec![
+                    MetricOp::Sum {
                         fields: vec!["sum1".to_string(), "sum2".to_string()],
-                    }),
-                    Metric::with_op(MetricOp::Avg {
+                    },
+                    MetricOp::Avg {
                         field: "avg".to_string(),
-                    }),
-                    Metric::with_op(MetricOp::CountDistinct {
+                    },
+                    MetricOp::CountDistinct {
                         fields: vec!["cd1".to_string(), "cd2".to_string()],
-                    }),
-                    Metric::with_op(MetricOp::RowCount),
+                    },
+                    MetricOp::RowCount,
                 ]),
                 concat!(
                     "SELECT ",
@@ -647,7 +647,7 @@ mod test {
     fn test_drilldown_clickhouse_query() {
         let cases = [
             (
-                Query::with_metrics(vec![Metric::with_op(MetricOp::RowCount)]),
+                Query::with_metric_ops(vec![MetricOp::RowCount]),
                 concat!(
                     "SELECT count()\n",
                     "FROM {table_table_1:Identifier}\n",
@@ -659,7 +659,7 @@ mod test {
             ),
             (
                 Query::with_drilldown(
-                    vec![Metric::with_op(MetricOp::RowCount)],
+                    vec![MetricOp::RowCount],
                     vec![Drilldown::with_field("test_drilldown")],
                 ),
                 concat!(
@@ -678,9 +678,9 @@ mod test {
             ),
             (
                 Query::with_drilldown(
-                    vec![Metric::with_op(MetricOp::Avg {
+                    vec![MetricOp::Avg {
                         field: "test_field".to_string(),
-                    })],
+                    }],
                     vec![
                         Drilldown::with_field("test_field"),
                         Drilldown::with_field("test_drilldown_1"),
@@ -768,10 +768,16 @@ mod test {
             }
         }
 
-        fn with_drilldown(metrics: Vec<Metric>, drilldown: Vec<Drilldown>) -> Query {
+        fn with_metric_ops(metric_ops: Vec<MetricOp>) -> Query {
+            let metrics = metric_ops.into_iter().map(Metric::with_op).collect();
+
+            Query::with_metrics(metrics)
+        }
+
+        fn with_drilldown(metric_ops: Vec<MetricOp>, drilldown: Vec<Drilldown>) -> Query {
             Query {
                 drilldown,
-                ..Query::with_metrics(metrics)
+                ..Query::with_metric_ops(metric_ops)
             }
         }
     }
