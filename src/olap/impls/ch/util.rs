@@ -726,6 +726,671 @@ mod test {
         }
     }
 
+    #[test]
+    fn test_filters_clickhouse_query() {
+        let cases = [
+            (
+                Query::with_filters(
+                    vec![MetricOp::RowCount],
+                    vec![Filter {
+                        field: Some("test".to_string()),
+                        kind: FilterKind::Equal(1.into()),
+                        negate: false,
+                    }],
+                ),
+                concat!(
+                    "SELECT count()\n",
+                    "FROM {table_table_1:Identifier}\n",
+                    "WHERE {field_test:Identifier}={filter_0_filter_test_equal_value:Double}\n",
+                    "FORMAT JSON"
+                ),
+                HashMap::<String, String>::from_iter(
+                    vec![
+                        ("param_field_test".to_string(), "test".to_string()),
+                        (
+                            "param_filter_0_filter_test_equal_value".to_string(),
+                            "1".to_string(),
+                        ),
+                        ("param_table_table_1".to_string(), "table_1".to_string()),
+                    ]
+                    .into_iter(),
+                ),
+            ),
+            (
+                Query::with_filters(
+                    vec![MetricOp::RowCount],
+                    vec![Filter {
+                        field: Some("test".to_string()),
+                        kind: FilterKind::Equal(1.into()),
+                        negate: true,
+                    }],
+                ),
+                concat!(
+                    "SELECT count()\n",
+                    "FROM {table_table_1:Identifier}\n",
+                    "WHERE ",
+                    "{field_test:Identifier}!={filter_0_filter_test_not_equal_value:Double}\n",
+                    "FORMAT JSON"
+                ),
+                HashMap::from_iter(
+                    vec![
+                        ("param_field_test".to_string(), "test".to_string()),
+                        (
+                            "param_filter_0_filter_test_not_equal_value".to_string(),
+                            "1".to_string(),
+                        ),
+                        ("param_table_table_1".to_string(), "table_1".to_string()),
+                    ]
+                    .into_iter(),
+                ),
+            ),
+            (
+                Query::with_filters(
+                    vec![MetricOp::RowCount],
+                    vec![Filter {
+                        field: Some("test".to_string()),
+                        kind: FilterKind::Equal(Value::Null),
+                        negate: false,
+                    }],
+                ),
+                concat!(
+                    "SELECT count()\n",
+                    "FROM {table_table_1:Identifier}\n",
+                    "WHERE {field_test:Identifier} IS NULL\n",
+                    "FORMAT JSON"
+                ),
+                HashMap::from_iter(
+                    vec![
+                        ("param_field_test".to_string(), "test".to_string()),
+                        ("param_table_table_1".to_string(), "table_1".to_string()),
+                    ]
+                    .into_iter(),
+                ),
+            ),
+            (
+                Query::with_filters(
+                    vec![MetricOp::RowCount],
+                    vec![Filter {
+                        field: Some("test".to_string()),
+                        kind: FilterKind::Equal(Value::Null),
+                        negate: true,
+                    }],
+                ),
+                concat!(
+                    "SELECT count()\n",
+                    "FROM {table_table_1:Identifier}\n",
+                    "WHERE {field_test:Identifier} IS NOT NULL\n",
+                    "FORMAT JSON"
+                ),
+                HashMap::from_iter(
+                    vec![
+                        ("param_field_test".to_string(), "test".to_string()),
+                        ("param_table_table_1".to_string(), "table_1".to_string()),
+                    ]
+                    .into_iter(),
+                ),
+            ),
+            (
+                Query::with_filters(
+                    vec![MetricOp::RowCount],
+                    vec![Filter {
+                        field: Some("test".to_string()),
+                        kind: FilterKind::In(vec![1.into(), 2.into(), 3.into()]),
+                        negate: false,
+                    }],
+                ),
+                concat!(
+                    "SELECT count()\n",
+                    "FROM {table_table_1:Identifier}\n",
+                    "WHERE ",
+                    "{field_test:Identifier} IN[",
+                    "{filter_0_filter_test_in_value:Double},",
+                    "{filter_1_filter_test_in_value:Double},",
+                    "{filter_2_filter_test_in_value:Double}",
+                    "]\n",
+                    "FORMAT JSON"
+                ),
+                HashMap::from_iter(
+                    vec![
+                        ("param_field_test".to_string(), "test".to_string()),
+                        (
+                            "param_filter_0_filter_test_in_value".to_string(),
+                            "1".to_string(),
+                        ),
+                        (
+                            "param_filter_1_filter_test_in_value".to_string(),
+                            "2".to_string(),
+                        ),
+                        (
+                            "param_filter_2_filter_test_in_value".to_string(),
+                            "3".to_string(),
+                        ),
+                        ("param_table_table_1".to_string(), "table_1".to_string()),
+                    ]
+                    .into_iter(),
+                ),
+            ),
+            (
+                Query::with_filters(
+                    vec![MetricOp::RowCount],
+                    vec![Filter {
+                        field: Some("test".to_string()),
+                        kind: FilterKind::In(vec![1.into(), 2.into(), 3.into()]),
+                        negate: true,
+                    }],
+                ),
+                concat!(
+                    "SELECT count()\n",
+                    "FROM {table_table_1:Identifier}\n",
+                    "WHERE ",
+                    "{field_test:Identifier} NOT IN[",
+                    "{filter_0_filter_test_not_in_value:Double},",
+                    "{filter_1_filter_test_not_in_value:Double},",
+                    "{filter_2_filter_test_not_in_value:Double}",
+                    "]\n",
+                    "FORMAT JSON"
+                ),
+                HashMap::from_iter(
+                    vec![
+                        ("param_field_test".to_string(), "test".to_string()),
+                        (
+                            "param_filter_0_filter_test_not_in_value".to_string(),
+                            "1".to_string(),
+                        ),
+                        (
+                            "param_filter_1_filter_test_not_in_value".to_string(),
+                            "2".to_string(),
+                        ),
+                        (
+                            "param_filter_2_filter_test_not_in_value".to_string(),
+                            "3".to_string(),
+                        ),
+                        ("param_table_table_1".to_string(), "table_1".to_string()),
+                    ]
+                    .into_iter(),
+                ),
+            ),
+            (
+                Query::with_filters(
+                    vec![MetricOp::RowCount],
+                    vec![Filter {
+                        field: Some("test".to_string()),
+                        kind: FilterKind::Lt(10.into()),
+                        negate: false,
+                    }],
+                ),
+                concat!(
+                    "SELECT count()\n",
+                    "FROM {table_table_1:Identifier}\n",
+                    "WHERE ",
+                    "{field_test:Identifier}<{filter_0_filter_test_lt_value:Double}\n",
+                    "FORMAT JSON"
+                ),
+                HashMap::from_iter(
+                    vec![
+                        ("param_field_test".to_string(), "test".to_string()),
+                        (
+                            "param_filter_0_filter_test_lt_value".to_string(),
+                            "10".to_string(),
+                        ),
+                        ("param_table_table_1".to_string(), "table_1".to_string()),
+                    ]
+                    .into_iter(),
+                ),
+            ),
+            (
+                Query::with_filters(
+                    vec![MetricOp::RowCount],
+                    vec![Filter {
+                        field: Some("test".to_string()),
+                        kind: FilterKind::Lt(20.into()),
+                        negate: true,
+                    }],
+                ),
+                concat!(
+                    "SELECT count()\n",
+                    "FROM {table_table_1:Identifier}\n",
+                    "WHERE ",
+                    "NOT {field_test:Identifier}<{filter_0_filter_test_not_lt_value:Double}\n",
+                    "FORMAT JSON"
+                ),
+                HashMap::from_iter(
+                    vec![
+                        ("param_field_test".to_string(), "test".to_string()),
+                        (
+                            "param_filter_0_filter_test_not_lt_value".to_string(),
+                            "20".to_string(),
+                        ),
+                        ("param_table_table_1".to_string(), "table_1".to_string()),
+                    ]
+                    .into_iter(),
+                ),
+            ),
+            (
+                Query::with_filters(
+                    vec![MetricOp::RowCount],
+                    vec![Filter {
+                        field: Some("test".to_string()),
+                        kind: FilterKind::Lte(10.into()),
+                        negate: false,
+                    }],
+                ),
+                concat!(
+                    "SELECT count()\n",
+                    "FROM {table_table_1:Identifier}\n",
+                    "WHERE ",
+                    "{field_test:Identifier}<={filter_0_filter_test_lte_value:Double}\n",
+                    "FORMAT JSON"
+                ),
+                HashMap::from_iter(
+                    vec![
+                        ("param_field_test".to_string(), "test".to_string()),
+                        (
+                            "param_filter_0_filter_test_lte_value".to_string(),
+                            "10".to_string(),
+                        ),
+                        ("param_table_table_1".to_string(), "table_1".to_string()),
+                    ]
+                    .into_iter(),
+                ),
+            ),
+            (
+                Query::with_filters(
+                    vec![MetricOp::RowCount],
+                    vec![Filter {
+                        field: Some("test".to_string()),
+                        kind: FilterKind::Lte(20.into()),
+                        negate: true,
+                    }],
+                ),
+                concat!(
+                    "SELECT count()\n",
+                    "FROM {table_table_1:Identifier}\n",
+                    "WHERE ",
+                    "NOT {field_test:Identifier}<={filter_0_filter_test_not_lte_value:Double}\n",
+                    "FORMAT JSON"
+                ),
+                HashMap::from_iter(
+                    vec![
+                        ("param_field_test".to_string(), "test".to_string()),
+                        (
+                            "param_filter_0_filter_test_not_lte_value".to_string(),
+                            "20".to_string(),
+                        ),
+                        ("param_table_table_1".to_string(), "table_1".to_string()),
+                    ]
+                    .into_iter(),
+                ),
+            ),
+            (
+                Query::with_filters(
+                    vec![MetricOp::RowCount],
+                    vec![Filter {
+                        field: Some("test".to_string()),
+                        kind: FilterKind::Gt(100.into()),
+                        negate: false,
+                    }],
+                ),
+                concat!(
+                    "SELECT count()\n",
+                    "FROM {table_table_1:Identifier}\n",
+                    "WHERE ",
+                    "{field_test:Identifier}>{filter_0_filter_test_gt_value:Double}\n",
+                    "FORMAT JSON"
+                ),
+                HashMap::from_iter(
+                    vec![
+                        ("param_field_test".to_string(), "test".to_string()),
+                        (
+                            "param_filter_0_filter_test_gt_value".to_string(),
+                            "100".to_string(),
+                        ),
+                        ("param_table_table_1".to_string(), "table_1".to_string()),
+                    ]
+                    .into_iter(),
+                ),
+            ),
+            (
+                Query::with_filters(
+                    vec![MetricOp::RowCount],
+                    vec![Filter {
+                        field: Some("test".to_string()),
+                        kind: FilterKind::Gt(200.into()),
+                        negate: true,
+                    }],
+                ),
+                concat!(
+                    "SELECT count()\n",
+                    "FROM {table_table_1:Identifier}\n",
+                    "WHERE ",
+                    "NOT {field_test:Identifier}>{filter_0_filter_test_not_gt_value:Double}\n",
+                    "FORMAT JSON"
+                ),
+                HashMap::from_iter(
+                    vec![
+                        ("param_field_test".to_string(), "test".to_string()),
+                        (
+                            "param_filter_0_filter_test_not_gt_value".to_string(),
+                            "200".to_string(),
+                        ),
+                        ("param_table_table_1".to_string(), "table_1".to_string()),
+                    ]
+                    .into_iter(),
+                ),
+            ),
+            (
+                Query::with_filters(
+                    vec![MetricOp::RowCount],
+                    vec![Filter {
+                        field: Some("test".to_string()),
+                        kind: FilterKind::Gte(100.into()),
+                        negate: false,
+                    }],
+                ),
+                concat!(
+                    "SELECT count()\n",
+                    "FROM {table_table_1:Identifier}\n",
+                    "WHERE ",
+                    "{field_test:Identifier}>={filter_0_filter_test_gte_value:Double}\n",
+                    "FORMAT JSON"
+                ),
+                HashMap::from_iter(
+                    vec![
+                        ("param_field_test".to_string(), "test".to_string()),
+                        (
+                            "param_filter_0_filter_test_gte_value".to_string(),
+                            "100".to_string(),
+                        ),
+                        ("param_table_table_1".to_string(), "table_1".to_string()),
+                    ]
+                    .into_iter(),
+                ),
+            ),
+            (
+                Query::with_filters(
+                    vec![MetricOp::RowCount],
+                    vec![Filter {
+                        field: Some("test".to_string()),
+                        kind: FilterKind::Gte(200.into()),
+                        negate: true,
+                    }],
+                ),
+                concat!(
+                    "SELECT count()\n",
+                    "FROM {table_table_1:Identifier}\n",
+                    "WHERE ",
+                    "NOT {field_test:Identifier}>={filter_0_filter_test_not_gte_value:Double}\n",
+                    "FORMAT JSON"
+                ),
+                HashMap::from_iter(
+                    vec![
+                        ("param_field_test".to_string(), "test".to_string()),
+                        (
+                            "param_filter_0_filter_test_not_gte_value".to_string(),
+                            "200".to_string(),
+                        ),
+                        ("param_table_table_1".to_string(), "table_1".to_string()),
+                    ]
+                    .into_iter(),
+                ),
+            ),
+            (
+                Query::with_filters(
+                    vec![MetricOp::RowCount],
+                    vec![Filter {
+                        field: Some("test".to_string()),
+                        kind: FilterKind::Range([300.into(), 700.into()]),
+                        negate: false,
+                    }],
+                ),
+                concat!(
+                    "SELECT count()\n",
+                    "FROM {table_table_1:Identifier}\n",
+                    "WHERE ",
+                    "({field_test:Identifier}>{filter_0_filter_test_range_value:Double}",
+                    " AND ",
+                    "{field_test:Identifier}<{filter_1_filter_test_range_value:Double})\n",
+                    "FORMAT JSON"
+                ),
+                HashMap::from_iter(
+                    vec![
+                        ("param_field_test".to_string(), "test".to_string()),
+                        (
+                            "param_filter_0_filter_test_range_value".to_string(),
+                            "300".to_string(),
+                        ),
+                        (
+                            "param_filter_1_filter_test_range_value".to_string(),
+                            "700".to_string(),
+                        ),
+                        ("param_table_table_1".to_string(), "table_1".to_string()),
+                    ]
+                    .into_iter(),
+                ),
+            ),
+            (
+                Query::with_filters(
+                    vec![MetricOp::RowCount],
+                    vec![
+                        Filter {
+                            field: Some("test_1".to_string()),
+                            kind: FilterKind::Equal(1.into()),
+                            negate: false,
+                        },
+                        Filter {
+                            field: Some("test_2".to_string()),
+                            kind: FilterKind::Equal(Value::Null),
+                            negate: true,
+                        },
+                    ],
+                ),
+                concat!(
+                    "SELECT count()\n",
+                    "FROM {table_table_1:Identifier}\n",
+                    "WHERE ",
+                    "{field_test_1:Identifier}={filter_0_filter_test_1_equal_value:Double}",
+                    " AND ",
+                    "{field_test_2:Identifier} IS NOT NULL\n",
+                    "FORMAT JSON"
+                ),
+                HashMap::from_iter(
+                    vec![
+                        ("param_field_test_1".to_string(), "test_1".to_string()),
+                        ("param_field_test_2".to_string(), "test_2".to_string()),
+                        (
+                            "param_filter_0_filter_test_1_equal_value".to_string(),
+                            "1".to_string(),
+                        ),
+                        ("param_table_table_1".to_string(), "table_1".to_string()),
+                    ]
+                    .into_iter(),
+                ),
+            ),
+            (
+                Query::with_filters(
+                    vec![MetricOp::RowCount],
+                    vec![Filter {
+                        field: None,
+                        kind: FilterKind::And(vec![
+                            Filter {
+                                field: Some("test_1".to_string()),
+                                kind: FilterKind::Equal(1.into()),
+                                negate: false,
+                            },
+                            Filter {
+                                field: Some("test_2".to_string()),
+                                kind: FilterKind::Equal(Value::Null),
+                                negate: true,
+                            },
+                        ]),
+                        negate: false,
+                    }],
+                ),
+                concat!(
+                    "SELECT count()\n",
+                    "FROM {table_table_1:Identifier}\n",
+                    "WHERE ",
+                    "({field_test_1:Identifier}={filter_0_filter_test_1_equal_value:Double}",
+                    " AND ",
+                    "{field_test_2:Identifier} IS NOT NULL)\n",
+                    "FORMAT JSON"
+                ),
+                HashMap::from_iter(
+                    vec![
+                        ("param_field_test_1".to_string(), "test_1".to_string()),
+                        ("param_field_test_2".to_string(), "test_2".to_string()),
+                        (
+                            "param_filter_0_filter_test_1_equal_value".to_string(),
+                            "1".to_string(),
+                        ),
+                        ("param_table_table_1".to_string(), "table_1".to_string()),
+                    ]
+                    .into_iter(),
+                ),
+            ),
+            (
+                Query::with_filters(
+                    vec![MetricOp::RowCount],
+                    vec![Filter {
+                        field: None,
+                        kind: FilterKind::And(vec![
+                            Filter {
+                                field: Some("test_1".to_string()),
+                                kind: FilterKind::Equal(1.into()),
+                                negate: false,
+                            },
+                            Filter {
+                                field: Some("test_2".to_string()),
+                                kind: FilterKind::Equal(Value::Null),
+                                negate: true,
+                            },
+                        ]),
+                        negate: true,
+                    }],
+                ),
+                concat!(
+                    "SELECT count()\n",
+                    "FROM {table_table_1:Identifier}\n",
+                    "WHERE ",
+                    "NOT({field_test_1:Identifier}={filter_0_filter_test_1_equal_value:Double}",
+                    " AND ",
+                    "{field_test_2:Identifier} IS NOT NULL)\n",
+                    "FORMAT JSON"
+                ),
+                HashMap::from_iter(
+                    vec![
+                        ("param_field_test_1".to_string(), "test_1".to_string()),
+                        ("param_field_test_2".to_string(), "test_2".to_string()),
+                        (
+                            "param_filter_0_filter_test_1_equal_value".to_string(),
+                            "1".to_string(),
+                        ),
+                        ("param_table_table_1".to_string(), "table_1".to_string()),
+                    ]
+                    .into_iter(),
+                ),
+            ),
+            (
+                Query::with_filters(
+                    vec![MetricOp::RowCount],
+                    vec![Filter {
+                        field: None,
+                        kind: FilterKind::Or(vec![
+                            Filter {
+                                field: Some("test_1".to_string()),
+                                kind: FilterKind::Equal(1.into()),
+                                negate: false,
+                            },
+                            Filter {
+                                field: Some("test_2".to_string()),
+                                kind: FilterKind::Equal(Value::Null),
+                                negate: true,
+                            },
+                        ]),
+                        negate: false,
+                    }],
+                ),
+                concat!(
+                    "SELECT count()\n",
+                    "FROM {table_table_1:Identifier}\n",
+                    "WHERE ",
+                    "({field_test_1:Identifier}={filter_0_filter_test_1_equal_value:Double}",
+                    " OR ",
+                    "{field_test_2:Identifier} IS NOT NULL)\n",
+                    "FORMAT JSON"
+                ),
+                HashMap::from_iter(
+                    vec![
+                        ("param_field_test_1".to_string(), "test_1".to_string()),
+                        ("param_field_test_2".to_string(), "test_2".to_string()),
+                        (
+                            "param_filter_0_filter_test_1_equal_value".to_string(),
+                            "1".to_string(),
+                        ),
+                        ("param_table_table_1".to_string(), "table_1".to_string()),
+                    ]
+                    .into_iter(),
+                ),
+            ),
+            (
+                Query::with_filters(
+                    vec![MetricOp::RowCount],
+                    vec![Filter {
+                        field: None,
+                        kind: FilterKind::Or(vec![
+                            Filter {
+                                field: Some("test_1".to_string()),
+                                kind: FilterKind::Equal(1.into()),
+                                negate: false,
+                            },
+                            Filter {
+                                field: Some("test_2".to_string()),
+                                kind: FilterKind::Equal(Value::Null),
+                                negate: true,
+                            },
+                        ]),
+                        negate: true,
+                    }],
+                ),
+                concat!(
+                    "SELECT count()\n",
+                    "FROM {table_table_1:Identifier}\n",
+                    "WHERE ",
+                    "NOT({field_test_1:Identifier}={filter_0_filter_test_1_equal_value:Double}",
+                    " OR ",
+                    "{field_test_2:Identifier} IS NOT NULL)\n",
+                    "FORMAT JSON"
+                ),
+                HashMap::from_iter(
+                    vec![
+                        ("param_field_test_1".to_string(), "test_1".to_string()),
+                        ("param_field_test_2".to_string(), "test_2".to_string()),
+                        (
+                            "param_filter_0_filter_test_1_equal_value".to_string(),
+                            "1".to_string(),
+                        ),
+                        ("param_table_table_1".to_string(), "table_1".to_string()),
+                    ]
+                    .into_iter(),
+                ),
+            ),
+            (
+                Query::with_filters(vec![MetricOp::RowCount], vec![]),
+                concat!(),
+                HashMap::from_iter(vec![].into_iter()),
+            ),
+        ];
+
+        let schema = schema_1();
+
+        for (query, sql, params) in cases.iter() {
+            let ch_query = ClickhouseQuery::from((query, &schema));
+
+            assert_eq!(&ch_query.sql, sql);
+            assert_eq!(&ch_query.params, params);
+        }
+    }
+
     /// Just return a schema with id 1.
     fn schema_1() -> Schema {
         Schema {
@@ -777,6 +1442,13 @@ mod test {
         fn with_drilldown(metric_ops: Vec<MetricOp>, drilldown: Vec<Drilldown>) -> Query {
             Query {
                 drilldown,
+                ..Query::with_metric_ops(metric_ops)
+            }
+        }
+
+        fn with_filters(metric_ops: Vec<MetricOp>, filters: Vec<Filter>) -> Query {
+            Query {
+                filters,
                 ..Query::with_metric_ops(metric_ops)
             }
         }
