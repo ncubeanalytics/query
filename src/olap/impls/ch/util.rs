@@ -8,6 +8,8 @@ use crate::schema::Schema;
 /// Default capacity for sql query String.
 const DEF_SQL_CAP: usize = 1024;
 
+/// SQL query result format.
+const FORMAT: &str = "JSON";
 
 /// A struct that contains the SQL query and its params to be sent to
 /// Clickhouse.
@@ -513,7 +515,8 @@ impl From<(&Query, &Schema)> for ClickhouseQuery {
         // group by
         ch_query.add_drilldown_group_by(&query.drilldown);
 
-        ch_query.sql.push_str("\nFORMAT JSON");
+        ch_query.sql.push_str("\nFORMAT ");
+        ch_query.sql.push_str(FORMAT);
 
         ch_query
     }
