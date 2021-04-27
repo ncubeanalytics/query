@@ -8,11 +8,6 @@ use crate::schema::Schema;
 /// Default capacity for sql query String.
 const DEF_SQL_CAP: usize = 1024;
 
-/// Clickhouse parameter const data types.
-
-//pub struct MetricParams
-
-//pub fn metric_params(metric: &Metric, schema: &Schema) ->
 
 /// A struct that contains the SQL query and its params to be sent to
 /// Clickhouse.
