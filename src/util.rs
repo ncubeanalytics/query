@@ -13,7 +13,6 @@ impl Metric {
     ///
     /// Default name starts with `metric_` followed by the metric op's name, and
     /// the list of fields separated by `_`.
-    // FIXME: UNIT TEST
     pub fn default_name(&self) -> String {
         let mut name = String::with_capacity(DEF_NAME_CAP);
 
@@ -180,5 +179,128 @@ impl<'m> Iterator for MetricOpFields<'m> {
         }
 
         item
+    }
+}
+
+#[cfg(test)]
+pub mod test {
+    use super::*;
+
+    #[test]
+    fn test_metric_name() {
+        let cases = [
+            (
+                Metric {
+                    name: Some("test_name".to_string()),
+                    op: MetricOp::RowCount,
+                    filters: vec![],
+                },
+                "test_name",
+            ),
+            (
+                Metric::with_op(MetricOp::Sum { fields: vec![] }),
+                "metric_sum",
+            ),
+            (
+                Metric::with_op(MetricOp::Sum {
+                    fields: vec!["field_1".to_string(), "field_2".to_string()],
+                }),
+                "metric_sum_field_1_field_2",
+            ),
+            (
+                Metric::with_op(MetricOp::Avg {
+                    field: "test_field".to_string(),
+                }),
+                "metric_avg_test_field",
+            ),
+            (
+                Metric::with_op(MetricOp::CountDistinct {
+                    fields: vec!["field_1".to_string(), "field_2".to_string()],
+                }),
+                "metric_count_distinct_field_1_field_2",
+            ),
+            (Metric::with_op(MetricOp::RowCount), "metric_row_count"),
+            (
+                Metric::with_op(MetricOp::Quantile {
+                    field: "quantile_field".to_string(),
+                    fraction: 1.0,
+                }),
+                "metric_quantile_quantile_field",
+            ),
+            (
+                Metric::with_op(MetricOp::First {
+                    field: "best_field".to_string(),
+                    sort: vec![],
+                }),
+                "metric_first_best_field",
+            ),
+            (
+                Metric::with_op(MetricOp::Last {
+                    field: "field_for_last_test".to_string(),
+                    sort: vec![],
+                }),
+                "metric_last_field_for_last_test",
+            ),
+            (
+                Metric::with_op(MetricOp::Nth {
+                    field: "field_nth_test".to_string(),
+                    sort: vec![],
+                    position: 10,
+                }),
+                "metric_nth_field_nth_test",
+            ),
+            (
+                Metric::with_op(MetricOp::ArrayAgg {
+                    field: "agg_this_field".to_string(),
+                    sort: vec![],
+                }),
+                "metric_array_agg_agg_this_field",
+            ),
+            (
+                Metric::with_op(MetricOp::StringAgg {
+                    field: "field_to_string_agg".to_string(),
+                    sort: vec![],
+                }),
+                "metric_string_agg_field_to_string_agg",
+            ),
+        ];
+
+        for (metric, name) in cases.iter() {
+            assert_eq!(metric.final_name(), *name);
+        }
+    }
+
+    #[test]
+    fn test_drilldown_name() {
+        let cases = [
+            (
+                Drilldown {
+                    name: Some("test_name".to_string()),
+                    field: "some_field".to_string(),
+                },
+                "test_name",
+            ),
+            (
+                Drilldown {
+                    name: None,
+                    field: "test_field_name".to_string(),
+                },
+                "drilldown_test_field_name",
+            ),
+        ];
+
+        for (drilldown, name) in cases.iter() {
+            assert_eq!(drilldown.final_name().as_ref(), *name);
+        }
+    }
+
+    impl Metric {
+        pub fn with_op(op: MetricOp) -> Metric {
+            Metric {
+                op,
+                name: None,
+                filters: vec![],
+            }
+        }
     }
 }

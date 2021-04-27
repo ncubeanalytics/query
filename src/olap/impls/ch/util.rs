@@ -78,7 +78,15 @@ impl ClickhouseQuery {
             | StringAgg { .. } => unimplemented!(),
         }
 
-        self.sql.push(')');
+        self.sql.push_str(")as \"");
+
+        // add the alias
+        // params don't work for aliases, so we need to add them directly
+        // FIXME: MITIGATE SQL INJECTION
+
+        self.sql.push_str(metric.final_name().as_ref());
+
+        self.sql.push('"');
     }
 
     /// Add the list of metric fields to the sql query and parameters.
@@ -121,7 +129,13 @@ impl ClickhouseQuery {
                 ClickhouseDataType::Identifier,
             );
 
-            self.sql.push(',');
+            // FIXME: MITIGATE SQL INJECTION
+
+            self.sql.push_str(" as \"");
+
+            self.sql.push_str(drilldown.final_name().as_ref());
+
+            self.sql.push_str("\",");
         }
     }
 
@@ -542,7 +556,7 @@ mod test {
                     fields: vec!["test".to_string()],
                 }]),
                 concat!(
-                    "SELECT sum({field_test:Identifier})\n",
+                    "SELECT sum({field_test:Identifier})as \"metric_sum_test\"\n",
                     "FROM {table_table_1:Identifier}\n",
                     "FORMAT JSON"
                 ),
@@ -559,7 +573,7 @@ mod test {
                     field: "testing".to_string(),
                 }]),
                 concat!(
-                    "SELECT avg({field_testing:Identifier})\n",
+                    "SELECT avg({field_testing:Identifier})as \"metric_avg_testing\"\n",
                     "FROM {table_table_1:Identifier}\n",
                     "FORMAT JSON"
                 ),
@@ -573,7 +587,8 @@ mod test {
                     fields: vec!["cd1".to_string(), "cd2".to_string()],
                 }]),
                 concat!(
-                    "SELECT count(distinct {field_cd1:Identifier},{field_cd2:Identifier})\n",
+                    "SELECT count(distinct {field_cd1:Identifier},{field_cd2:Identifier})",
+                    "as \"metric_count_distinct_cd1_cd2\"\n",
                     "FROM {table_table_1:Identifier}\n",
                     "FORMAT JSON"
                 ),
@@ -586,7 +601,7 @@ mod test {
             (
                 Query::with_metric_ops(vec![MetricOp::RowCount]),
                 concat!(
-                    "SELECT count()\n",
+                    "SELECT count()as \"metric_row_count\"\n",
                     "FROM {table_table_1:Identifier}\n",
                     "FORMAT JSON"
                 ),
@@ -609,11 +624,12 @@ mod test {
                 ]),
                 concat!(
                     "SELECT ",
-                    "sum({field_sum1:Identifier}+{field_sum2:Identifier}),",
-                    "avg({field_avg:Identifier}),",
+                    "sum({field_sum1:Identifier}+{field_sum2:Identifier})",
+                    "as \"metric_sum_sum1_sum2\",",
+                    "avg({field_avg:Identifier})as \"metric_avg_avg\",",
                     "count(distinct {field_cd1:Identifier},",
-                    "{field_cd2:Identifier}),",
-                    "count()\n",
+                    "{field_cd2:Identifier})as \"metric_count_distinct_cd1_cd2\",",
+                    "count()as \"metric_row_count\"\n",
                     "FROM {table_table_1:Identifier}\n",
                     "FORMAT JSON"
                 ),
@@ -647,7 +663,7 @@ mod test {
             (
                 Query::with_metric_ops(vec![MetricOp::RowCount]),
                 concat!(
-                    "SELECT count()\n",
+                    "SELECT count()as \"metric_row_count\"\n",
                     "FROM {table_table_1:Identifier}\n",
                     "FORMAT JSON"
                 ),
@@ -661,7 +677,8 @@ mod test {
                     vec![Drilldown::with_field("test_drilldown")],
                 ),
                 concat!(
-                    "SELECT {field_test_drilldown:Identifier},count()\n",
+                    "SELECT {field_test_drilldown:Identifier} as \"drilldown_test_drilldown\"",
+                    ",count()as \"metric_row_count\"\n",
                     "FROM {table_table_1:Identifier}\n",
                     "GROUP BY {field_test_drilldown:Identifier}\n",
                     "FORMAT JSON"
@@ -686,8 +703,10 @@ mod test {
                     ],
                 ),
                 concat!(
-                    "SELECT {field_test_field:Identifier},{field_test_drilldown_1:Identifier},",
-                    "{field_test_drilldown_2:Identifier},avg({field_test_field:Identifier})\n",
+                    "SELECT {field_test_field:Identifier} as \"drilldown_test_field\",",
+                    "{field_test_drilldown_1:Identifier} as \"drilldown_test_drilldown_1\",",
+                    "{field_test_drilldown_2:Identifier} as \"drilldown_test_drilldown_2\",",
+                    "avg({field_test_field:Identifier})as \"metric_avg_test_field\"\n",
                     "FROM {table_table_1:Identifier}\n",
                     "GROUP BY {field_test_field:Identifier},{field_test_drilldown_1:Identifier},",
                     "{field_test_drilldown_2:Identifier}\n",
@@ -737,7 +756,7 @@ mod test {
                     }],
                 ),
                 concat!(
-                    "SELECT count()\n",
+                    "SELECT count()as \"metric_row_count\"\n",
                     "FROM {table_table_1:Identifier}\n",
                     "WHERE {field_test:Identifier}={filter_0_filter_test_equal_value:Double}\n",
                     "FORMAT JSON"
@@ -764,7 +783,7 @@ mod test {
                     }],
                 ),
                 concat!(
-                    "SELECT count()\n",
+                    "SELECT count()as \"metric_row_count\"\n",
                     "FROM {table_table_1:Identifier}\n",
                     "WHERE ",
                     "{field_test:Identifier}!={filter_0_filter_test_not_equal_value:Double}\n",
@@ -792,7 +811,7 @@ mod test {
                     }],
                 ),
                 concat!(
-                    "SELECT count()\n",
+                    "SELECT count()as \"metric_row_count\"\n",
                     "FROM {table_table_1:Identifier}\n",
                     "WHERE {field_test:Identifier} IS NULL\n",
                     "FORMAT JSON"
@@ -815,7 +834,7 @@ mod test {
                     }],
                 ),
                 concat!(
-                    "SELECT count()\n",
+                    "SELECT count()as \"metric_row_count\"\n",
                     "FROM {table_table_1:Identifier}\n",
                     "WHERE {field_test:Identifier} IS NOT NULL\n",
                     "FORMAT JSON"
@@ -838,7 +857,7 @@ mod test {
                     }],
                 ),
                 concat!(
-                    "SELECT count()\n",
+                    "SELECT count()as \"metric_row_count\"\n",
                     "FROM {table_table_1:Identifier}\n",
                     "WHERE ",
                     "{field_test:Identifier} IN[",
@@ -878,7 +897,7 @@ mod test {
                     }],
                 ),
                 concat!(
-                    "SELECT count()\n",
+                    "SELECT count()as \"metric_row_count\"\n",
                     "FROM {table_table_1:Identifier}\n",
                     "WHERE ",
                     "{field_test:Identifier} NOT IN[",
@@ -918,7 +937,7 @@ mod test {
                     }],
                 ),
                 concat!(
-                    "SELECT count()\n",
+                    "SELECT count()as \"metric_row_count\"\n",
                     "FROM {table_table_1:Identifier}\n",
                     "WHERE ",
                     "{field_test:Identifier}<{filter_0_filter_test_lt_value:Double}\n",
@@ -946,7 +965,7 @@ mod test {
                     }],
                 ),
                 concat!(
-                    "SELECT count()\n",
+                    "SELECT count()as \"metric_row_count\"\n",
                     "FROM {table_table_1:Identifier}\n",
                     "WHERE ",
                     "NOT {field_test:Identifier}<{filter_0_filter_test_not_lt_value:Double}\n",
@@ -974,7 +993,7 @@ mod test {
                     }],
                 ),
                 concat!(
-                    "SELECT count()\n",
+                    "SELECT count()as \"metric_row_count\"\n",
                     "FROM {table_table_1:Identifier}\n",
                     "WHERE ",
                     "{field_test:Identifier}<={filter_0_filter_test_lte_value:Double}\n",
@@ -1002,7 +1021,7 @@ mod test {
                     }],
                 ),
                 concat!(
-                    "SELECT count()\n",
+                    "SELECT count()as \"metric_row_count\"\n",
                     "FROM {table_table_1:Identifier}\n",
                     "WHERE ",
                     "NOT {field_test:Identifier}<={filter_0_filter_test_not_lte_value:Double}\n",
@@ -1030,7 +1049,7 @@ mod test {
                     }],
                 ),
                 concat!(
-                    "SELECT count()\n",
+                    "SELECT count()as \"metric_row_count\"\n",
                     "FROM {table_table_1:Identifier}\n",
                     "WHERE ",
                     "{field_test:Identifier}>{filter_0_filter_test_gt_value:Double}\n",
@@ -1058,7 +1077,7 @@ mod test {
                     }],
                 ),
                 concat!(
-                    "SELECT count()\n",
+                    "SELECT count()as \"metric_row_count\"\n",
                     "FROM {table_table_1:Identifier}\n",
                     "WHERE ",
                     "NOT {field_test:Identifier}>{filter_0_filter_test_not_gt_value:Double}\n",
@@ -1086,7 +1105,7 @@ mod test {
                     }],
                 ),
                 concat!(
-                    "SELECT count()\n",
+                    "SELECT count()as \"metric_row_count\"\n",
                     "FROM {table_table_1:Identifier}\n",
                     "WHERE ",
                     "{field_test:Identifier}>={filter_0_filter_test_gte_value:Double}\n",
@@ -1114,7 +1133,7 @@ mod test {
                     }],
                 ),
                 concat!(
-                    "SELECT count()\n",
+                    "SELECT count()as \"metric_row_count\"\n",
                     "FROM {table_table_1:Identifier}\n",
                     "WHERE ",
                     "NOT {field_test:Identifier}>={filter_0_filter_test_not_gte_value:Double}\n",
@@ -1142,7 +1161,7 @@ mod test {
                     }],
                 ),
                 concat!(
-                    "SELECT count()\n",
+                    "SELECT count()as \"metric_row_count\"\n",
                     "FROM {table_table_1:Identifier}\n",
                     "WHERE ",
                     "({field_test:Identifier}>{filter_0_filter_test_range_value:Double}",
@@ -1183,7 +1202,7 @@ mod test {
                     ],
                 ),
                 concat!(
-                    "SELECT count()\n",
+                    "SELECT count()as \"metric_row_count\"\n",
                     "FROM {table_table_1:Identifier}\n",
                     "WHERE ",
                     "{field_test_1:Identifier}={filter_0_filter_test_1_equal_value:Double}",
@@ -1225,7 +1244,7 @@ mod test {
                     }],
                 ),
                 concat!(
-                    "SELECT count()\n",
+                    "SELECT count()as \"metric_row_count\"\n",
                     "FROM {table_table_1:Identifier}\n",
                     "WHERE ",
                     "({field_test_1:Identifier}={filter_0_filter_test_1_equal_value:Double}",
@@ -1267,7 +1286,7 @@ mod test {
                     }],
                 ),
                 concat!(
-                    "SELECT count()\n",
+                    "SELECT count()as \"metric_row_count\"\n",
                     "FROM {table_table_1:Identifier}\n",
                     "WHERE ",
                     "NOT({field_test_1:Identifier}={filter_0_filter_test_1_equal_value:Double}",
@@ -1309,7 +1328,7 @@ mod test {
                     }],
                 ),
                 concat!(
-                    "SELECT count()\n",
+                    "SELECT count()as \"metric_row_count\"\n",
                     "FROM {table_table_1:Identifier}\n",
                     "WHERE ",
                     "({field_test_1:Identifier}={filter_0_filter_test_1_equal_value:Double}",
@@ -1351,7 +1370,7 @@ mod test {
                     }],
                 ),
                 concat!(
-                    "SELECT count()\n",
+                    "SELECT count()as \"metric_row_count\"\n",
                     "FROM {table_table_1:Identifier}\n",
                     "WHERE ",
                     "NOT({field_test_1:Identifier}={filter_0_filter_test_1_equal_value:Double}",
@@ -1473,7 +1492,7 @@ mod test {
                     ],
                 ),
                 concat!(
-                    "SELECT count()\n",
+                    "SELECT count()as \"metric_row_count\"\n",
                     "FROM {table_table_1:Identifier}\n",
                     "WHERE (",
                     "{field_test_1:Identifier}={filter_0_filter_test_1_equal_value:Double} OR ",
@@ -1611,16 +1630,6 @@ mod test {
             tenant_id: 1,
             revisions: HashMap::new(),
             latest_revision: 0,
-        }
-    }
-
-    impl Metric {
-        fn with_op(op: MetricOp) -> Metric {
-            Metric {
-                op,
-                name: None,
-                filters: vec![],
-            }
         }
     }
 
