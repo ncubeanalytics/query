@@ -1375,9 +1375,224 @@ mod test {
                 ),
             ),
             (
-                Query::with_filters(vec![MetricOp::RowCount], vec![]),
-                concat!(),
-                HashMap::from_iter(vec![].into_iter()),
+                Query::with_filters(
+                    vec![MetricOp::RowCount],
+                    vec![
+                        Filter {
+                            field: None,
+                            negate: false,
+                            kind: FilterKind::Or(vec![
+                                Filter {
+                                    field: Some("test_1".to_string()),
+                                    kind: FilterKind::Equal(20.into()),
+                                    negate: false,
+                                },
+                                Filter {
+                                    field: Some("test_2".to_string()),
+                                    kind: FilterKind::Lt("2020-02-02 20:20:20.200".into()),
+                                    negate: false,
+                                },
+                                Filter {
+                                    field: None,
+                                    negate: true,
+                                    kind: FilterKind::And(vec![
+                                        Filter {
+                                            field: None,
+                                            negate: false,
+                                            kind: FilterKind::Or(vec![
+                                                Filter {
+                                                    field: Some("test_8".to_string()),
+                                                    kind: FilterKind::Lt("2019-01-01".into()),
+                                                    negate: false,
+                                                },
+                                                Filter {
+                                                    field: Some("test_8".to_string()),
+                                                    kind: FilterKind::Gte("2020-01-01".into()),
+                                                    negate: false,
+                                                },
+                                            ]),
+                                        },
+                                        Filter {
+                                            field: Some("test_1".to_string()),
+                                            kind: FilterKind::Gt(30.into()),
+                                            negate: true,
+                                        },
+                                        Filter {
+                                            field: Some("test_3".to_string()),
+                                            kind: FilterKind::Range([100.into(), 300.into()]),
+                                            negate: false,
+                                        },
+                                        Filter {
+                                            field: Some("test_4".to_string()),
+                                            kind: FilterKind::In(vec![
+                                                12.into(),
+                                                23.into(),
+                                                34.into(),
+                                                45.into(),
+                                                56.into(),
+                                            ]),
+                                            negate: true,
+                                        },
+                                        Filter {
+                                            field: None,
+                                            negate: true,
+                                            kind: FilterKind::Or(vec![
+                                                Filter {
+                                                    field: Some("test_4".to_string()),
+                                                    kind: FilterKind::Lte(15.into()),
+                                                    negate: false,
+                                                },
+                                                Filter {
+                                                    field: Some("test_5".to_string()),
+                                                    kind: FilterKind::Gte(335.into()),
+                                                    negate: true,
+                                                },
+                                                Filter {
+                                                    field: Some("test_6".to_string()),
+                                                    kind: FilterKind::Equal(Value::Null),
+                                                    negate: true,
+                                                },
+                                                Filter {
+                                                    field: Some("test_9".to_string()),
+                                                    kind: FilterKind::In(vec![
+                                                        "first_value".into(),
+                                                        "second_value".into(),
+                                                        "third_value".into(),
+                                                    ]),
+                                                    negate: false,
+                                                },
+                                            ]),
+                                        },
+                                    ]),
+                                },
+                            ]),
+                        },
+                        Filter {
+                            field: Some("test_7".to_string()),
+                            kind: FilterKind::Equal(Value::Null),
+                            negate: false,
+                        },
+                    ],
+                ),
+                concat!(
+                    "SELECT count()\n",
+                    "FROM {table_table_1:Identifier}\n",
+                    "WHERE (",
+                    "{field_test_1:Identifier}={filter_0_filter_test_1_equal_value:Double} OR ",
+                    "{field_test_2:Identifier}<{filter_1_filter_test_2_lt_value:Text} OR ",
+                    "NOT(",
+                    "(",
+                    "{field_test_8:Identifier}<{filter_2_filter_test_8_lt_value:Text} OR ",
+                    "{field_test_8:Identifier}>={filter_3_filter_test_8_gte_value:Text}",
+                    ") AND ",
+                    "NOT ",
+                    "{field_test_1:Identifier}>{filter_4_filter_test_1_not_gt_value:Double} AND ",
+                    "({field_test_3:Identifier}>{filter_5_filter_test_3_range_value:Double} AND ",
+                    "{field_test_3:Identifier}<{filter_6_filter_test_3_range_value:Double}) AND ",
+                    "{field_test_4:Identifier} NOT IN[",
+                    "{filter_7_filter_test_4_not_in_value:Double},",
+                    "{filter_8_filter_test_4_not_in_value:Double},",
+                    "{filter_9_filter_test_4_not_in_value:Double},",
+                    "{filter_10_filter_test_4_not_in_value:Double},",
+                    "{filter_11_filter_test_4_not_in_value:Double}] AND ",
+                    "NOT(",
+                    "{field_test_4:Identifier}<={filter_12_filter_test_4_lte_value:Double} OR ",
+                    "NOT ",
+                    "{field_test_5:Identifier}>={filter_13_filter_test_5_not_gte_value:Double} OR ",
+                    "{field_test_6:Identifier} IS NOT NULL OR ",
+                    "{field_test_9:Identifier} IN[",
+                    "{filter_14_filter_test_9_in_value:Text},",
+                    "{filter_15_filter_test_9_in_value:Text},",
+                    "{filter_16_filter_test_9_in_value:Text}]",
+                    ")",
+                    ")",
+                    ") ",
+                    "AND {field_test_7:Identifier} IS NULL\n",
+                    "FORMAT JSON"
+                ),
+                HashMap::from_iter(
+                    vec![
+                        ("param_table_table_1".to_string(), "table_1".to_string()),
+                        ("param_field_test_1".to_string(), "test_1".to_string()),
+                        ("param_field_test_2".to_string(), "test_2".to_string()),
+                        ("param_field_test_3".to_string(), "test_3".to_string()),
+                        ("param_field_test_4".to_string(), "test_4".to_string()),
+                        ("param_field_test_5".to_string(), "test_5".to_string()),
+                        ("param_field_test_6".to_string(), "test_6".to_string()),
+                        ("param_field_test_7".to_string(), "test_7".to_string()),
+                        ("param_field_test_8".to_string(), "test_8".to_string()),
+                        ("param_field_test_9".to_string(), "test_9".to_string()),
+                        (
+                            "param_filter_0_filter_test_1_equal_value".to_string(),
+                            "20".to_string(),
+                        ),
+                        (
+                            "param_filter_1_filter_test_2_lt_value".to_string(),
+                            "2020-02-02 20:20:20.200".to_string(),
+                        ),
+                        (
+                            "param_filter_2_filter_test_8_lt_value".to_string(),
+                            "2019-01-01".to_string(),
+                        ),
+                        (
+                            "param_filter_3_filter_test_8_gte_value".to_string(),
+                            "2020-01-01".to_string(),
+                        ),
+                        (
+                            "param_filter_4_filter_test_1_not_gt_value".to_string(),
+                            "30".to_string(),
+                        ),
+                        (
+                            "param_filter_5_filter_test_3_range_value".to_string(),
+                            "100".to_string(),
+                        ),
+                        (
+                            "param_filter_6_filter_test_3_range_value".to_string(),
+                            "300".to_string(),
+                        ),
+                        (
+                            "param_filter_7_filter_test_4_not_in_value".to_string(),
+                            "12".to_string(),
+                        ),
+                        (
+                            "param_filter_8_filter_test_4_not_in_value".to_string(),
+                            "23".to_string(),
+                        ),
+                        (
+                            "param_filter_9_filter_test_4_not_in_value".to_string(),
+                            "34".to_string(),
+                        ),
+                        (
+                            "param_filter_10_filter_test_4_not_in_value".to_string(),
+                            "45".to_string(),
+                        ),
+                        (
+                            "param_filter_11_filter_test_4_not_in_value".to_string(),
+                            "56".to_string(),
+                        ),
+                        (
+                            "param_filter_12_filter_test_4_lte_value".to_string(),
+                            "15".to_string(),
+                        ),
+                        (
+                            "param_filter_13_filter_test_5_not_gte_value".to_string(),
+                            "335".to_string(),
+                        ),
+                        (
+                            "param_filter_14_filter_test_9_in_value".to_string(),
+                            "first_value".to_string(),
+                        ),
+                        (
+                            "param_filter_15_filter_test_9_in_value".to_string(),
+                            "second_value".to_string(),
+                        ),
+                        (
+                            "param_filter_16_filter_test_9_in_value".to_string(),
+                            "third_value".to_string(),
+                        ),
+                    ]
+                    .into_iter(),
+                ),
             ),
         ];
 
