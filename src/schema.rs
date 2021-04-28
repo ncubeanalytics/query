@@ -152,6 +152,8 @@ impl SchemaTracker {
         consumer_config.set("bootstrap.servers", &config.kafka.servers);
         consumer_config.set("group.id", &config.kafka.schemas_group_id);
 
+        consumer_config.set("enable.auto.commit", "false");
+
         // avoid the "connect to ipv6 failed" error
         consumer_config.set("broker.address.family", "v4");
 
