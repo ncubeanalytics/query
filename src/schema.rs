@@ -355,10 +355,10 @@ fn get_schemas_partitions(
     consumer: &StreamConsumer,
     config: &KafkaConfig,
 ) -> Result<(HashMap<i32, i64>, TopicPartitionList)> {
-    let log_span = error_span!("get_schemas_watermarks" ,schemas_topic = %config.schemas_topic);
+    let log_span = error_span!("get_schemas_watermarks", schemas_topic = %config.schemas_topic);
     let _span_guard = log_span.enter();
 
-    debug!(topic = %config.schemas_topic, "Fetching watermarks for schema topic");
+    debug!("Fetching watermarks for schema topic");
 
     let metadata = consumer.fetch_metadata(Some(&config.schemas_topic), config.timeout)?;
     let partitions = match metadata.topics().first() {
@@ -380,13 +380,15 @@ fn get_schemas_partitions(
 
         trace!(%partition, "Fetching schemas topic partition watermarks");
 
-        let (_, high_watermark) =
+        let (low_watermark, high_watermark) =
             consumer.fetch_watermarks(&config.schemas_topic, partition, config.timeout)?;
 
         // high watermark is the offset of the last consumable message in a
         // partition +1;
-        // so if a high watermark is 0 it means the partition has no messages
-        if high_watermark > 0 {
+        // so if a high watermark is 0 it means the partition has no messages;
+        // if high and low watermarks are the same it also means that the
+        // partition has no messages;
+        if high_watermark > 0 && high_watermark != low_watermark {
             watermarks.insert(partition, high_watermark);
         }
 
