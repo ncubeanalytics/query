@@ -75,7 +75,6 @@ impl Default for HTTPConfig {
     }
 }
 
-//fn deserialize_kafka_timeout()
 fn deserialize_kafka_timeout<'de, D>(deserializer: D) -> Result<Timeout, D::Error>
 where
     D: Deserializer<'de>,
