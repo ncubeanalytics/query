@@ -4,8 +4,7 @@
 use std::ops::Deref;
 use std::sync::Arc;
 
-use bytes::Bytes;
-use futures::Stream;
+use json::JsonValue;
 use tracing::error;
 
 use crate::error::{Result, ValidationError};
@@ -42,11 +41,7 @@ impl Core {
         InnerCore { ch, schemas }.into()
     }
 
-    pub async fn run_query(
-        &self,
-        query: Query,
-        schema_id: i64,
-    ) -> Result<impl Stream<Item = Result<Bytes>>> {
+    pub async fn run_query(&self, query: Query, schema_id: i64) -> Result<JsonValue> {
         // get the schema
         let schema = self
             .schemas
@@ -57,7 +52,11 @@ impl Core {
         // TODO: validate the query
 
         // run the query
-        self.ch.run(&query, &schema).await
+        let result_rows = self.ch.run(&query, &schema).await?;
+
+        Ok(json::object! {
+            "data": result_rows
+        })
     }
 
     /// Make sure that core is no longer used anywhere before calling this

@@ -3,12 +3,12 @@
 use std::convert::TryFrom;
 use std::sync::Arc;
 
-use bytes::Bytes;
-use futures::{Stream, TryStreamExt};
+use json::JsonValue;
 use reqwest::{
     header::{HeaderMap, HeaderValue},
     Client as HTTPClient,
 };
+use tracing::error;
 use url::Url;
 
 use crate::config::Config;
@@ -19,6 +19,9 @@ use crate::schema::Schema;
 mod util;
 
 use util::*;
+
+/// Default JSON response array capacity.
+const DEF_RES_CAP: usize = 128;
 
 #[derive(Debug)]
 pub struct Clickhouse {
@@ -56,28 +59,47 @@ impl Clickhouse {
         Ok(Clickhouse { http, url })
     }
 
-    pub async fn run(
-        &self,
-        query: &Query,
-        schema: &Schema,
-    ) -> Result<impl Stream<Item = Result<Bytes>>> {
+    pub async fn run(&self, query: &Query, schema: &Schema) -> Result<JsonValue> {
         let query = ClickhouseQuery::from((query, schema));
+
+        //println!("\n{}\n{:#?}\n", query.sql, query.params);
 
         self.send_query(query).await
     }
 
-    async fn send_query(
-        &self,
-        query: ClickhouseQuery,
-    ) -> Result<impl Stream<Item = Result<Bytes>>> {
-        Ok(self
+    async fn send_query(&self, query: ClickhouseQuery) -> Result<JsonValue> {
+        let res = self
             .http
             .post(self.url.clone())
             .query(&query.params)
             .body(query.sql)
             .send()
-            .await?
-            .bytes_stream()
-            .map_err(Error::from))
+            .await?;
+
+        let status = res.status();
+
+        let body_text = res.text().await?;
+
+        if status.is_client_error() || status.is_server_error() {
+            error!(
+                %status,
+                %body_text,
+                "Error received from Clickhouse after query request"
+            );
+
+            return Err(Error::Internal);
+        }
+
+        parse_ndjson(&body_text)
     }
+}
+
+fn parse_ndjson(raw_ndjson: &str) -> Result<JsonValue> {
+    let mut array = Vec::with_capacity(DEF_RES_CAP);
+
+    for line in raw_ndjson.lines() {
+        array.push(json::parse(line)?);
+    }
+
+    Ok(JsonValue::Array(array))
 }

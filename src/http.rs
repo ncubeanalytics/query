@@ -2,10 +2,9 @@
 
 use std::sync::Arc;
 
-use hyper::Body;
 use tokio::{sync::oneshot, task, task::JoinHandle};
 use tracing::{error, info};
-use warp::{reply::Response, Filter};
+use warp::Filter;
 
 use crate::config::Config;
 use crate::core::Core;
@@ -50,7 +49,7 @@ impl Server {
     ) -> Result<impl warp::Reply, warp::Rejection> {
         core.run_query(query, schema_id)
             .await
-            .map(|res| Response::new(Body::wrap_stream(res)))
+            .map(|res| res.dump())
             .map_err(warp::reject::custom)
     }
 

@@ -41,6 +41,8 @@ pub enum Error {
     /// Used when the schema tracking task is closed before receiving a stop
     /// command.
     SchemasTaskClosed,
+    /// Internal server errors sent to users.
+    Internal,
 }
 
 impl Error {
@@ -84,6 +86,7 @@ impl fmt::Display for Error {
             Validation(e) => write!(f, "Validation error: {}", e),
             SchemaStreamNone => write!(f, "Schema definition stream returned None"),
             SchemasTaskClosed => write!(f, "Schema tracking task stopped without a stop command"),
+            Internal => write!(f, "Internal server error"),
         }
     }
 }
@@ -105,6 +108,7 @@ impl StdError for Error {
             Validation(e) => Some(e),
             SchemaStreamNone => None,
             SchemasTaskClosed => None,
+            Internal => None,
         }
     }
 }

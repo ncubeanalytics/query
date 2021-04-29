@@ -9,7 +9,7 @@ use crate::schema::Schema;
 const DEF_SQL_CAP: usize = 1024;
 
 /// SQL query result format.
-const FORMAT: &str = "JSON";
+const FORMAT: &str = "JSONEachRow";
 
 /// A struct that contains the SQL query and its params to be sent to
 /// Clickhouse.
