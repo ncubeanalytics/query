@@ -15,6 +15,7 @@ bytes = "1.0.1"
 warp = "0.3.1"
 hyper = "0.14.5"
 async-stream = "0.3.0"
+json = "0.12.4"
 
 [dependencies.serde]
 version = "1.0.120"
