@@ -833,10 +833,8 @@ name = "query"
 version = "0.1.0"
 dependencies = [
  "async-stream",
- "bytes",
  "common",
  "futures",
- "hyper",
  "json",
  "rdkafka",
  "reqwest",
