@@ -2,12 +2,13 @@ use std::error::Error as StdError;
 use std::fmt;
 use std::io::Error as IOError;
 
+use json::JsonError;
 use rdkafka::{
     error::KafkaError,
     message::{BorrowedMessage, Message},
 };
 use reqwest::Error as ReqError;
-use serde_json::Error as JSONError;
+use serde_json::Error as SerdeJsonError;
 
 use common::config::ConfigError;
 use common::logging::LoggingError;
@@ -24,7 +25,8 @@ pub enum Error {
     Logging(LoggingError),
     IO(IOError),
     Kafka(KafkaError),
-    JSON(JSONError),
+    SerdeJSON(SerdeJsonError),
+    JSON(JsonError),
     KafkaMessageNoPayload {
         topic: String,
         partition: i32,
@@ -66,7 +68,8 @@ impl fmt::Display for Error {
             Logging(e) => write!(f, "Logging error: {}", e),
             IO(e) => write!(f, "IO error: {}", e),
             Kafka(e) => write!(f, "Kafka error: {}", e),
-            JSON(e) => write!(f, "Error deserializing JSON: {}", e),
+            SerdeJSON(e) => write!(f, "Error deserializing JSON with serde: {}", e),
+            JSON(e) => write!(f, "JSON Error: {}", e),
             KafkaMessageNoPayload {
                 topic,
                 partition,
@@ -94,6 +97,7 @@ impl StdError for Error {
             Logging(e) => Some(e),
             IO(e) => Some(e),
             Kafka(e) => Some(e),
+            SerdeJSON(e) => Some(e),
             JSON(e) => Some(e),
             KafkaMessageNoPayload { .. } => None,
             ClickhouseHTTP { .. } => None,
@@ -129,8 +133,14 @@ impl From<KafkaError> for Error {
     }
 }
 
-impl From<JSONError> for Error {
-    fn from(e: JSONError) -> Error {
+impl From<SerdeJsonError> for Error {
+    fn from(e: SerdeJsonError) -> Error {
+        Error::SerdeJSON(e)
+    }
+}
+
+impl From<JsonError> for Error {
+    fn from(e: JsonError) -> Error {
         Error::JSON(e)
     }
 }
