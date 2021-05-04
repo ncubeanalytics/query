@@ -426,6 +426,15 @@ impl ClickhouseQuery {
         }
     }
 
+    /// Add `LIMIT` clause if limit given.
+    fn add_limit(&mut self, limit: Option<u32>) {
+        if let Some(limit) = limit {
+            self.sql.push_str("\nLIMIT ");
+
+            self.add_param("limit_value", limit.to_string(), ClickhouseDataType::UInt32);
+        }
+    }
+
     /// Add a table name to the query.
     fn add_table(&mut self, name: &str) {
         let param_name = format!("table_{}", name);
@@ -495,6 +504,8 @@ enum ClickhouseDataType {
     Bool,
     Double,
     Text,
+    /// Used for LIMIT.
+    UInt32,
 }
 
 impl ClickhouseDataType {
@@ -502,6 +513,7 @@ impl ClickhouseDataType {
     const BOOL: &'static str = "Bool";
     const DOUBLE: &'static str = "Double";
     const TEXT: &'static str = "Text";
+    const UINT32: &'static str = "UInt32";
 
     fn as_str(&self) -> &str {
         use ClickhouseDataType::*;
@@ -511,6 +523,7 @@ impl ClickhouseDataType {
             Bool => Self::BOOL,
             Double => Self::DOUBLE,
             Text => Self::TEXT,
+            UInt32 => Self::UINT32,
         }
     }
 }
@@ -579,6 +592,9 @@ impl From<(&Query, &Schema)> for ClickhouseQuery {
 
         // order by
         ch_query.add_sort_fields(&query.sort);
+
+        // limit
+        ch_query.add_limit(query.limit);
 
         ch_query.sql.push_str("\nFORMAT ");
         ch_query.sql.push_str(FORMAT);
