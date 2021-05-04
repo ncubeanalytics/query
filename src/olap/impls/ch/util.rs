@@ -2,7 +2,9 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
-use crate::parse::{Drilldown, Filter, FilterKind, Metric, MetricOp, Query};
+use crate::parse::{
+    Direction, Drilldown, Filter, FilterKind, Metric, MetricOp, Nulls, Query, Sort,
+};
 use crate::schema::Schema;
 
 /// Default capacity for sql query String.
@@ -383,6 +385,47 @@ impl ClickhouseQuery {
         self.sql.push(')');
     }
 
+    /// Add `ORDER BY` clause if query has sort fields.
+    fn add_sort_fields(&mut self, sort: &[Sort]) {
+        if sort.is_empty() {
+            return;
+        }
+
+        self.sql.push_str("\nORDER BY ");
+
+        let mut sort = sort.iter();
+
+        if let Some(item) = sort.next() {
+            self.add_sort(item);
+        }
+
+        for item in sort {
+            self.sql.push(',');
+
+            self.add_sort(item);
+        }
+    }
+
+    fn add_sort(&mut self, sort: &Sort) {
+        self.add_param(
+            &Self::sort_field_name(sort),
+            sort.field.clone(),
+            ClickhouseDataType::Identifier,
+        );
+
+        match sort.direction {
+            Direction::Asc => self.sql.push_str(" ASC"),
+            Direction::Desc => self.sql.push_str(" DESC"),
+        }
+
+        self.sql.push_str(" NULLS ");
+
+        match sort.nulls {
+            Nulls::First => self.sql.push_str("FIRST"),
+            Nulls::Last => self.sql.push_str("LAST"),
+        }
+    }
+
     /// Add a table name to the query.
     fn add_table(&mut self, name: &str) {
         let param_name = format!("table_{}", name);
@@ -392,6 +435,7 @@ impl ClickhouseQuery {
 
     /// Add the param to the sql query and the params map.
     fn add_param(&mut self, name: &str, value: String, data_type: ClickhouseDataType) {
+        // FIXME: HANDLE SPACES IN PARAM NAMES
         self.add_sql_param(name, data_type);
 
         self.params.insert(format!("param_{}", name), value);
@@ -439,6 +483,10 @@ impl ClickhouseQuery {
 
     fn field_name(field: &str) -> String {
         format!("field_{}", field)
+    }
+
+    fn sort_field_name(sort: &Sort) -> String {
+        format!("{}_field", sort.default_name())
     }
 }
 
@@ -528,6 +576,9 @@ impl From<(&Query, &Schema)> for ClickhouseQuery {
 
         // group by
         ch_query.add_drilldown_group_by(&query.drilldown);
+
+        // order by
+        ch_query.add_sort_fields(&query.sort);
 
         ch_query.sql.push_str("\nFORMAT ");
         ch_query.sql.push_str(FORMAT);
