@@ -14,6 +14,7 @@ const DEF_ERR_CAP: usize = 8;
 // * validate that In filter has at least one value
 // * validate that non-combinator filters have fields
 // * validate that AND/OR filters have no field
+// * sort fields exist
 
 pub fn validate(query: &Query, schema: &Schema) -> ValidationResult<()> {
     // make a list of all the queries involved by going through all the
