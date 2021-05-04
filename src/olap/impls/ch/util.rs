@@ -558,7 +558,7 @@ mod test {
                 concat!(
                     "SELECT sum({field_test:Identifier})as \"metric_sum_test\"\n",
                     "FROM {table_table_1:Identifier}\n",
-                    "FORMAT JSON"
+                    "FORMAT JSONEachRow"
                 ),
                 HashMap::<String, String>::from_iter(
                     vec![
@@ -575,7 +575,7 @@ mod test {
                 concat!(
                     "SELECT avg({field_testing:Identifier})as \"metric_avg_testing\"\n",
                     "FROM {table_table_1:Identifier}\n",
-                    "FORMAT JSON"
+                    "FORMAT JSONEachRow"
                 ),
                 HashMap::from_iter(vec![
                     ("param_field_testing".to_string(), "testing".to_string()),
@@ -590,7 +590,7 @@ mod test {
                     "SELECT count(distinct {field_cd1:Identifier},{field_cd2:Identifier})",
                     "as \"metric_count_distinct_cd1_cd2\"\n",
                     "FROM {table_table_1:Identifier}\n",
-                    "FORMAT JSON"
+                    "FORMAT JSONEachRow"
                 ),
                 HashMap::from_iter(vec![
                     ("param_field_cd1".to_string(), "cd1".to_string()),
@@ -603,7 +603,7 @@ mod test {
                 concat!(
                     "SELECT count()as \"metric_row_count\"\n",
                     "FROM {table_table_1:Identifier}\n",
-                    "FORMAT JSON"
+                    "FORMAT JSONEachRow"
                 ),
                 HashMap::from_iter(
                     vec![("param_table_table_1".to_string(), "table_1".to_string())].into_iter(),
@@ -631,7 +631,7 @@ mod test {
                     "{field_cd2:Identifier})as \"metric_count_distinct_cd1_cd2\",",
                     "count()as \"metric_row_count\"\n",
                     "FROM {table_table_1:Identifier}\n",
-                    "FORMAT JSON"
+                    "FORMAT JSONEachRow"
                 ),
                 HashMap::from_iter(
                     vec![
@@ -665,7 +665,7 @@ mod test {
                 concat!(
                     "SELECT count()as \"metric_row_count\"\n",
                     "FROM {table_table_1:Identifier}\n",
-                    "FORMAT JSON"
+                    "FORMAT JSONEachRow"
                 ),
                 HashMap::<String, String>::from_iter(
                     vec![("param_table_table_1".to_string(), "table_1".to_string())].into_iter(),
@@ -681,7 +681,7 @@ mod test {
                     ",count()as \"metric_row_count\"\n",
                     "FROM {table_table_1:Identifier}\n",
                     "GROUP BY {field_test_drilldown:Identifier}\n",
-                    "FORMAT JSON"
+                    "FORMAT JSONEachRow"
                 ),
                 HashMap::from_iter(vec![
                     (
@@ -710,7 +710,7 @@ mod test {
                     "FROM {table_table_1:Identifier}\n",
                     "GROUP BY {field_test_field:Identifier},{field_test_drilldown_1:Identifier},",
                     "{field_test_drilldown_2:Identifier}\n",
-                    "FORMAT JSON"
+                    "FORMAT JSONEachRow"
                 ),
                 HashMap::from_iter(
                     vec![
@@ -759,7 +759,7 @@ mod test {
                     "SELECT count()as \"metric_row_count\"\n",
                     "FROM {table_table_1:Identifier}\n",
                     "WHERE {field_test:Identifier}={filter_0_filter_test_equal_value:Double}\n",
-                    "FORMAT JSON"
+                    "FORMAT JSONEachRow"
                 ),
                 HashMap::<String, String>::from_iter(
                     vec![
@@ -787,7 +787,7 @@ mod test {
                     "FROM {table_table_1:Identifier}\n",
                     "WHERE ",
                     "{field_test:Identifier}!={filter_0_filter_test_not_equal_value:Double}\n",
-                    "FORMAT JSON"
+                    "FORMAT JSONEachRow"
                 ),
                 HashMap::from_iter(
                     vec![
@@ -814,7 +814,7 @@ mod test {
                     "SELECT count()as \"metric_row_count\"\n",
                     "FROM {table_table_1:Identifier}\n",
                     "WHERE {field_test:Identifier} IS NULL\n",
-                    "FORMAT JSON"
+                    "FORMAT JSONEachRow"
                 ),
                 HashMap::from_iter(
                     vec![
@@ -837,7 +837,7 @@ mod test {
                     "SELECT count()as \"metric_row_count\"\n",
                     "FROM {table_table_1:Identifier}\n",
                     "WHERE {field_test:Identifier} IS NOT NULL\n",
-                    "FORMAT JSON"
+                    "FORMAT JSONEachRow"
                 ),
                 HashMap::from_iter(
                     vec![
@@ -865,7 +865,7 @@ mod test {
                     "{filter_1_filter_test_in_value:Double},",
                     "{filter_2_filter_test_in_value:Double}",
                     "]\n",
-                    "FORMAT JSON"
+                    "FORMAT JSONEachRow"
                 ),
                 HashMap::from_iter(
                     vec![
@@ -905,7 +905,7 @@ mod test {
                     "{filter_1_filter_test_not_in_value:Double},",
                     "{filter_2_filter_test_not_in_value:Double}",
                     "]\n",
-                    "FORMAT JSON"
+                    "FORMAT JSONEachRow"
                 ),
                 HashMap::from_iter(
                     vec![
@@ -941,7 +941,7 @@ mod test {
                     "FROM {table_table_1:Identifier}\n",
                     "WHERE ",
                     "{field_test:Identifier}<{filter_0_filter_test_lt_value:Double}\n",
-                    "FORMAT JSON"
+                    "FORMAT JSONEachRow"
                 ),
                 HashMap::from_iter(
                     vec![
@@ -969,7 +969,7 @@ mod test {
                     "FROM {table_table_1:Identifier}\n",
                     "WHERE ",
                     "NOT {field_test:Identifier}<{filter_0_filter_test_not_lt_value:Double}\n",
-                    "FORMAT JSON"
+                    "FORMAT JSONEachRow"
                 ),
                 HashMap::from_iter(
                     vec![
@@ -997,7 +997,7 @@ mod test {
                     "FROM {table_table_1:Identifier}\n",
                     "WHERE ",
                     "{field_test:Identifier}<={filter_0_filter_test_lte_value:Double}\n",
-                    "FORMAT JSON"
+                    "FORMAT JSONEachRow"
                 ),
                 HashMap::from_iter(
                     vec![
@@ -1025,7 +1025,7 @@ mod test {
                     "FROM {table_table_1:Identifier}\n",
                     "WHERE ",
                     "NOT {field_test:Identifier}<={filter_0_filter_test_not_lte_value:Double}\n",
-                    "FORMAT JSON"
+                    "FORMAT JSONEachRow"
                 ),
                 HashMap::from_iter(
                     vec![
@@ -1053,7 +1053,7 @@ mod test {
                     "FROM {table_table_1:Identifier}\n",
                     "WHERE ",
                     "{field_test:Identifier}>{filter_0_filter_test_gt_value:Double}\n",
-                    "FORMAT JSON"
+                    "FORMAT JSONEachRow"
                 ),
                 HashMap::from_iter(
                     vec![
@@ -1081,7 +1081,7 @@ mod test {
                     "FROM {table_table_1:Identifier}\n",
                     "WHERE ",
                     "NOT {field_test:Identifier}>{filter_0_filter_test_not_gt_value:Double}\n",
-                    "FORMAT JSON"
+                    "FORMAT JSONEachRow"
                 ),
                 HashMap::from_iter(
                     vec![
@@ -1109,7 +1109,7 @@ mod test {
                     "FROM {table_table_1:Identifier}\n",
                     "WHERE ",
                     "{field_test:Identifier}>={filter_0_filter_test_gte_value:Double}\n",
-                    "FORMAT JSON"
+                    "FORMAT JSONEachRow"
                 ),
                 HashMap::from_iter(
                     vec![
@@ -1137,7 +1137,7 @@ mod test {
                     "FROM {table_table_1:Identifier}\n",
                     "WHERE ",
                     "NOT {field_test:Identifier}>={filter_0_filter_test_not_gte_value:Double}\n",
-                    "FORMAT JSON"
+                    "FORMAT JSONEachRow"
                 ),
                 HashMap::from_iter(
                     vec![
@@ -1167,7 +1167,7 @@ mod test {
                     "({field_test:Identifier}>{filter_0_filter_test_range_value:Double}",
                     " AND ",
                     "{field_test:Identifier}<{filter_1_filter_test_range_value:Double})\n",
-                    "FORMAT JSON"
+                    "FORMAT JSONEachRow"
                 ),
                 HashMap::from_iter(
                     vec![
@@ -1208,7 +1208,7 @@ mod test {
                     "{field_test_1:Identifier}={filter_0_filter_test_1_equal_value:Double}",
                     " AND ",
                     "{field_test_2:Identifier} IS NOT NULL\n",
-                    "FORMAT JSON"
+                    "FORMAT JSONEachRow"
                 ),
                 HashMap::from_iter(
                     vec![
@@ -1250,7 +1250,7 @@ mod test {
                     "({field_test_1:Identifier}={filter_0_filter_test_1_equal_value:Double}",
                     " AND ",
                     "{field_test_2:Identifier} IS NOT NULL)\n",
-                    "FORMAT JSON"
+                    "FORMAT JSONEachRow"
                 ),
                 HashMap::from_iter(
                     vec![
@@ -1292,7 +1292,7 @@ mod test {
                     "NOT({field_test_1:Identifier}={filter_0_filter_test_1_equal_value:Double}",
                     " AND ",
                     "{field_test_2:Identifier} IS NOT NULL)\n",
-                    "FORMAT JSON"
+                    "FORMAT JSONEachRow"
                 ),
                 HashMap::from_iter(
                     vec![
@@ -1334,7 +1334,7 @@ mod test {
                     "({field_test_1:Identifier}={filter_0_filter_test_1_equal_value:Double}",
                     " OR ",
                     "{field_test_2:Identifier} IS NOT NULL)\n",
-                    "FORMAT JSON"
+                    "FORMAT JSONEachRow"
                 ),
                 HashMap::from_iter(
                     vec![
@@ -1376,7 +1376,7 @@ mod test {
                     "NOT({field_test_1:Identifier}={filter_0_filter_test_1_equal_value:Double}",
                     " OR ",
                     "{field_test_2:Identifier} IS NOT NULL)\n",
-                    "FORMAT JSON"
+                    "FORMAT JSONEachRow"
                 ),
                 HashMap::from_iter(
                     vec![
@@ -1525,7 +1525,7 @@ mod test {
                     ")",
                     ") ",
                     "AND {field_test_7:Identifier} IS NULL\n",
-                    "FORMAT JSON"
+                    "FORMAT JSONEachRow"
                 ),
                 HashMap::from_iter(
                     vec![
