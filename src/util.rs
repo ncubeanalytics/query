@@ -109,6 +109,50 @@ impl FilterKind {
     }
 }
 
+impl Sort {
+    /// Default sort name starts with `sort_` followed by field name, direction,
+    /// `_nulls_` and `first/last`.
+    pub fn default_name(&self) -> String {
+        let mut name = String::with_capacity(DEF_NAME_CAP);
+
+        name.push_str("sort_");
+
+        name.push_str(&self.field);
+
+        name.push('_');
+
+        name.push_str(self.direction.as_str());
+
+        name.push_str("_nulls_");
+
+        name.push_str(self.nulls.as_str());
+
+        name
+    }
+}
+
+impl Direction {
+    fn as_str(&self) -> &str {
+        use Direction::*;
+
+        match self {
+            Asc => "asc",
+            Desc => "desc",
+        }
+    }
+}
+
+impl Nulls {
+    fn as_str(&self) -> &str {
+        use Nulls::*;
+
+        match self {
+            Last => "last",
+            First => "first",
+        }
+    }
+}
+
 impl MetricOp {
     /// Return an iterator over the operation's fields, if any.
     pub fn fields(&self) -> MetricOpFields {
@@ -291,6 +335,48 @@ pub mod test {
 
         for (drilldown, name) in cases.iter() {
             assert_eq!(drilldown.final_name().as_ref(), *name);
+        }
+    }
+
+    #[test]
+    fn test_sort_name() {
+        let cases = [
+            (
+                Sort {
+                    field: "test".to_string(),
+                    direction: Direction::Asc,
+                    nulls: Nulls::Last,
+                },
+                "sort_test_asc_nulls_last",
+            ),
+            (
+                Sort {
+                    field: "test".to_string(),
+                    direction: Direction::Desc,
+                    nulls: Nulls::Last,
+                },
+                "sort_test_desc_nulls_last",
+            ),
+            (
+                Sort {
+                    field: "test".to_string(),
+                    direction: Direction::Asc,
+                    nulls: Nulls::First,
+                },
+                "sort_test_asc_nulls_first",
+            ),
+            (
+                Sort {
+                    field: "test".to_string(),
+                    direction: Direction::Desc,
+                    nulls: Nulls::First,
+                },
+                "sort_test_desc_nulls_first",
+            ),
+        ];
+
+        for (sort, name) in cases.iter() {
+            assert_eq!(sort.default_name(), *name);
         }
     }
 
