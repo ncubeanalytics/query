@@ -1908,6 +1908,32 @@ mod test {
         }
     }
 
+    #[test]
+    fn test_limit_clickhouse_query() {
+        let schema = schema_1();
+        let query = Query::with_limit(vec![MetricOp::RowCount], 111);
+
+        let sql = concat!(
+            "SELECT count()as \"metric_row_count\"\n",
+            "FROM {table_table_1:Identifier}\n",
+            "LIMIT {limit_value:UInt32}\n",
+            "FORMAT JSONEachRow"
+        );
+
+        let params = HashMap::<String, String>::from_iter(
+            vec![
+                ("param_table_table_1".to_string(), "table_1".to_string()),
+                ("param_limit_value".to_string(), "111".to_string()),
+            ]
+            .into_iter(),
+        );
+
+        let ch_query = ClickhouseQuery::from((&query, &schema));
+
+        assert_eq!(ch_query.sql, sql);
+        assert_eq!(ch_query.params, params);
+    }
+
     /// Just return a schema with id 1.
     fn schema_1() -> Schema {
         Schema {
@@ -1963,6 +1989,13 @@ mod test {
         fn with_sort(metric_ops: Vec<MetricOp>, sort: Vec<Sort>) -> Query {
             Query {
                 sort,
+                ..Query::with_metric_ops(metric_ops)
+            }
+        }
+
+        fn with_limit(metric_ops: Vec<MetricOp>, limit: u32) -> Query {
+            Query {
+                limit: Some(limit),
                 ..Query::with_metric_ops(metric_ops)
             }
         }
