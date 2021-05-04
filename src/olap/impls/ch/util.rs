@@ -1674,6 +1674,224 @@ mod test {
         }
     }
 
+    #[test]
+    fn test_sort_clickhouse_query() {
+        let cases = [
+            (
+                Query::with_sort(
+                    vec![MetricOp::RowCount],
+                    vec![Sort {
+                        field: "test_sort".to_string(),
+                        direction: Direction::Asc,
+                        nulls: Nulls::Last,
+                    }],
+                ),
+                concat!(
+                    "SELECT count()as \"metric_row_count\"\n",
+                    "FROM {table_table_1:Identifier}\n",
+                    "ORDER BY {sort_test_sort_asc_nulls_last_field:Identifier} ASC NULLS LAST\n",
+                    "FORMAT JSONEachRow"
+                ),
+                HashMap::<String, String>::from_iter(
+                    vec![
+                        ("param_table_table_1".to_string(), "table_1".to_string()),
+                        (
+                            "param_sort_test_sort_asc_nulls_last_field".to_string(),
+                            "test_sort".to_string(),
+                        ),
+                    ]
+                    .into_iter(),
+                ),
+            ),
+            (
+                Query::with_sort(
+                    vec![MetricOp::RowCount],
+                    vec![Sort {
+                        field: "test_sort".to_string(),
+                        direction: Direction::Desc,
+                        nulls: Nulls::Last,
+                    }],
+                ),
+                concat!(
+                    "SELECT count()as \"metric_row_count\"\n",
+                    "FROM {table_table_1:Identifier}\n",
+                    "ORDER BY {sort_test_sort_desc_nulls_last_field:Identifier} DESC NULLS LAST\n",
+                    "FORMAT JSONEachRow"
+                ),
+                HashMap::<String, String>::from_iter(
+                    vec![
+                        ("param_table_table_1".to_string(), "table_1".to_string()),
+                        (
+                            "param_sort_test_sort_desc_nulls_last_field".to_string(),
+                            "test_sort".to_string(),
+                        ),
+                    ]
+                    .into_iter(),
+                ),
+            ),
+            (
+                Query::with_sort(
+                    vec![MetricOp::RowCount],
+                    vec![Sort {
+                        field: "test_sort".to_string(),
+                        direction: Direction::Asc,
+                        nulls: Nulls::First,
+                    }],
+                ),
+                concat!(
+                    "SELECT count()as \"metric_row_count\"\n",
+                    "FROM {table_table_1:Identifier}\n",
+                    "ORDER BY {sort_test_sort_asc_nulls_first_field:Identifier} ASC NULLS FIRST\n",
+                    "FORMAT JSONEachRow"
+                ),
+                HashMap::<String, String>::from_iter(
+                    vec![
+                        ("param_table_table_1".to_string(), "table_1".to_string()),
+                        (
+                            "param_sort_test_sort_asc_nulls_first_field".to_string(),
+                            "test_sort".to_string(),
+                        ),
+                    ]
+                    .into_iter(),
+                ),
+            ),
+            (
+                Query::with_sort(
+                    vec![MetricOp::RowCount],
+                    vec![Sort {
+                        field: "test_sort".to_string(),
+                        direction: Direction::Desc,
+                        nulls: Nulls::First,
+                    }],
+                ),
+                concat!(
+                    "SELECT count()as \"metric_row_count\"\n",
+                    "FROM {table_table_1:Identifier}\n",
+                    "ORDER BY ",
+                    "{sort_test_sort_desc_nulls_first_field:Identifier} DESC NULLS FIRST\n",
+                    "FORMAT JSONEachRow"
+                ),
+                HashMap::<String, String>::from_iter(
+                    vec![
+                        ("param_table_table_1".to_string(), "table_1".to_string()),
+                        (
+                            "param_sort_test_sort_desc_nulls_first_field".to_string(),
+                            "test_sort".to_string(),
+                        ),
+                    ]
+                    .into_iter(),
+                ),
+            ),
+            (
+                Query::with_sort(
+                    vec![MetricOp::RowCount],
+                    vec![
+                        Sort {
+                            field: "test_1".to_string(),
+                            direction: Direction::Desc,
+                            nulls: Nulls::First,
+                        },
+                        Sort {
+                            field: "test_2".to_string(),
+                            direction: Direction::Asc,
+                            nulls: Nulls::Last,
+                        },
+                    ],
+                ),
+                concat!(
+                    "SELECT count()as \"metric_row_count\"\n",
+                    "FROM {table_table_1:Identifier}\n",
+                    "ORDER BY ",
+                    "{sort_test_1_desc_nulls_first_field:Identifier} DESC NULLS FIRST,",
+                    "{sort_test_2_asc_nulls_last_field:Identifier} ASC NULLS LAST\n",
+                    "FORMAT JSONEachRow"
+                ),
+                HashMap::<String, String>::from_iter(
+                    vec![
+                        ("param_table_table_1".to_string(), "table_1".to_string()),
+                        (
+                            "param_sort_test_1_desc_nulls_first_field".to_string(),
+                            "test_1".to_string(),
+                        ),
+                        (
+                            "param_sort_test_2_asc_nulls_last_field".to_string(),
+                            "test_2".to_string(),
+                        ),
+                    ]
+                    .into_iter(),
+                ),
+            ),
+            (
+                Query::with_sort(
+                    vec![MetricOp::RowCount],
+                    vec![
+                        Sort {
+                            field: "test_1".to_string(),
+                            direction: Direction::Desc,
+                            nulls: Nulls::First,
+                        },
+                        Sort {
+                            field: "test_2".to_string(),
+                            direction: Direction::Asc,
+                            nulls: Nulls::First,
+                        },
+                        Sort {
+                            field: "test_3".to_string(),
+                            direction: Direction::Desc,
+                            nulls: Nulls::Last,
+                        },
+                        Sort {
+                            field: "test_4".to_string(),
+                            direction: Direction::Asc,
+                            nulls: Nulls::Last,
+                        },
+                    ],
+                ),
+                concat!(
+                    "SELECT count()as \"metric_row_count\"\n",
+                    "FROM {table_table_1:Identifier}\n",
+                    "ORDER BY ",
+                    "{sort_test_1_desc_nulls_first_field:Identifier} DESC NULLS FIRST,",
+                    "{sort_test_2_asc_nulls_first_field:Identifier} ASC NULLS FIRST,",
+                    "{sort_test_3_desc_nulls_last_field:Identifier} DESC NULLS LAST,",
+                    "{sort_test_4_asc_nulls_last_field:Identifier} ASC NULLS LAST\n",
+                    "FORMAT JSONEachRow"
+                ),
+                HashMap::<String, String>::from_iter(
+                    vec![
+                        ("param_table_table_1".to_string(), "table_1".to_string()),
+                        (
+                            "param_sort_test_1_desc_nulls_first_field".to_string(),
+                            "test_1".to_string(),
+                        ),
+                        (
+                            "param_sort_test_2_asc_nulls_first_field".to_string(),
+                            "test_2".to_string(),
+                        ),
+                        (
+                            "param_sort_test_3_desc_nulls_last_field".to_string(),
+                            "test_3".to_string(),
+                        ),
+                        (
+                            "param_sort_test_4_asc_nulls_last_field".to_string(),
+                            "test_4".to_string(),
+                        ),
+                    ]
+                    .into_iter(),
+                ),
+            ),
+        ];
+
+        let schema = schema_1();
+
+        for (query, sql, params) in cases.iter() {
+            let ch_query = ClickhouseQuery::from((query, &schema));
+
+            assert_eq!(&ch_query.sql, sql);
+            assert_eq!(&ch_query.params, params);
+        }
+    }
+
     /// Just return a schema with id 1.
     fn schema_1() -> Schema {
         Schema {
@@ -1722,6 +1940,13 @@ mod test {
         fn with_filters(metric_ops: Vec<MetricOp>, filters: Vec<Filter>) -> Query {
             Query {
                 filters,
+                ..Query::with_metric_ops(metric_ops)
+            }
+        }
+
+        fn with_sort(metric_ops: Vec<MetricOp>, sort: Vec<Sort>) -> Query {
+            Query {
+                sort,
                 ..Query::with_metric_ops(metric_ops)
             }
         }
