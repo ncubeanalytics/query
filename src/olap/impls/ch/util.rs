@@ -72,12 +72,25 @@ impl ClickhouseQuery {
                 self.sql.push_str("count(")
             }
 
-            Quantile { .. }
-            | First { .. }
-            | Last { .. }
-            | Nth { .. }
-            | ArrayAgg { .. }
-            | StringAgg { .. } => unimplemented!(),
+            Quantile { field, fraction } => {
+                self.sql.push_str("quantile(");
+
+                // in Clickhouse, parameters to aggregate functions must be
+                // literals, so we can't add the fraction as a parameter;
+                self.sql.push_str(&fraction.to_string());
+
+                self.sql.push_str(")(");
+
+                self.add_param(
+                    &Self::field_name(field),
+                    field.clone(),
+                    ClickhouseDataType::Identifier,
+                );
+            }
+
+            First { .. } | Last { .. } | Nth { .. } | ArrayAgg { .. } | StringAgg { .. } => {
+                unimplemented!()
+            }
         }
 
         self.sql.push_str(")as \"");
@@ -677,6 +690,28 @@ mod test {
                 ),
             ),
             (
+                Query::with_metric_ops(vec![MetricOp::Quantile {
+                    field: "test_quantile".to_string(),
+                    fraction: 0.321,
+                }]),
+                concat!(
+                    "SELECT quantile(0.321)({field_test_quantile:Identifier})as ",
+                    "\"metric_quantile_test_quantile\"\n",
+                    "FROM {table_table_1:Identifier}\n",
+                    "FORMAT JSONEachRow"
+                ),
+                HashMap::from_iter(
+                    vec![
+                        ("param_table_table_1".to_string(), "table_1".to_string()),
+                        (
+                            "param_field_test_quantile".to_string(),
+                            "test_quantile".to_string(),
+                        ),
+                    ]
+                    .into_iter(),
+                ),
+            ),
+            (
                 Query::with_metric_ops(vec![
                     MetricOp::Sum {
                         fields: vec!["sum1".to_string(), "sum2".to_string()],
@@ -688,6 +723,10 @@ mod test {
                         fields: vec!["cd1".to_string(), "cd2".to_string()],
                     },
                     MetricOp::RowCount,
+                    MetricOp::Quantile {
+                        field: "quantile".to_string(),
+                        fraction: 0.1234,
+                    },
                 ]),
                 concat!(
                     "SELECT ",
@@ -696,7 +735,9 @@ mod test {
                     "avg({field_avg:Identifier})as \"metric_avg_avg\",",
                     "count(distinct {field_cd1:Identifier},",
                     "{field_cd2:Identifier})as \"metric_count_distinct_cd1_cd2\",",
-                    "count()as \"metric_row_count\"\n",
+                    "count()as \"metric_row_count\",",
+                    "quantile(0.1234)({field_quantile:Identifier})as ",
+                    "\"metric_quantile_quantile\"\n",
                     "FROM {table_table_1:Identifier}\n",
                     "FORMAT JSONEachRow"
                 ),
@@ -707,6 +748,7 @@ mod test {
                         ("param_field_avg".to_string(), "avg".to_string()),
                         ("param_field_cd1".to_string(), "cd1".to_string()),
                         ("param_field_cd2".to_string(), "cd2".to_string()),
+                        ("param_field_quantile".to_string(), "quantile".to_string()),
                         ("param_table_table_1".to_string(), "table_1".to_string()),
                     ]
                     .into_iter(),
