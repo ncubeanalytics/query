@@ -15,6 +15,7 @@ const DEF_ERR_CAP: usize = 8;
 // * validate that non-combinator filters have fields
 // * validate that AND/OR filters have no field
 // * sort fields exist
+// * quantile metric fraction must be in [0, 1]
 
 pub fn validate(query: &Query, schema: &Schema) -> ValidationResult<()> {
     // make a list of all the queries involved by going through all the
