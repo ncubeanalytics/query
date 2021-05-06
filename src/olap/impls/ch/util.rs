@@ -496,9 +496,12 @@ impl ClickhouseQuery {
     /// e.g.: Value::String("hello").to_string() will return "\"hello\"".
     /// We don't want the string to be quoted, so we need to handle string
     /// Values differently.
+    ///
+    /// Clickhouse doesn't have actual booleans, it uses 0 and 1 instead.
     fn value_string(value: &Value) -> String {
         match value {
             Value::String(s) => s.clone(),
+            Value::Bool(b) => if *b { "1" } else { "0" }.to_string(),
             _ => value.to_string(),
         }
     }
