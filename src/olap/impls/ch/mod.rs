@@ -60,7 +60,7 @@ impl Clickhouse {
     }
 
     pub async fn run(&self, query: &Query, schema: &Schema) -> Result<JsonValue> {
-        let query = ClickhouseQuery::from((query, schema));
+        let query = ClickhouseQuery::build(query, schema);
 
         //println!("\n{}\n{:#?}\n", query.sql, query.params);
 
