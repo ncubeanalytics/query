@@ -2065,6 +2065,132 @@ mod test {
         assert_eq!(ch_query.params, params);
     }
 
+    #[test]
+    fn test_source_clickhouse_query() {
+        let cases = [
+            (
+                Query::with_source(
+                    vec![MetricOp::RowCount],
+                    Query::with_metric_ops(vec![MetricOp::RowCount]),
+                ),
+                concat!(
+                    "WITH\n",
+                    "subquery_0 as (\n",
+                    "SELECT count()as \"metric_row_count\"\n",
+                    "FROM {source_table_1:Identifier}\n",
+                    ")\n",
+                    "SELECT count()as \"metric_row_count\"\n",
+                    "FROM {source_subquery_0:Identifier}\n",
+                    "FORMAT JSONEachRow"
+                ),
+                HashMap::<String, String>::from_iter(
+                    vec![
+                        ("param_source_table_1".to_string(), "table_1".to_string()),
+                        (
+                            "param_source_subquery_0".to_string(),
+                            "subquery_0".to_string(),
+                        ),
+                    ]
+                    .into_iter(),
+                ),
+            ),
+            (
+                Query::with_source(
+                    vec![MetricOp::RowCount],
+                    Query::with_source(
+                        vec![MetricOp::RowCount],
+                        Query::with_metric_ops(vec![MetricOp::RowCount]),
+                    ),
+                ),
+                concat!(
+                    "WITH\n",
+                    "subquery_0 as (\n",
+                    "SELECT count()as \"metric_row_count\"\n",
+                    "FROM {source_table_1:Identifier}\n",
+                    "),\n",
+                    "subquery_1 as (\n",
+                    "SELECT count()as \"metric_row_count\"\n",
+                    "FROM {source_subquery_0:Identifier}\n",
+                    ")\n",
+                    "SELECT count()as \"metric_row_count\"\n",
+                    "FROM {source_subquery_1:Identifier}\n",
+                    "FORMAT JSONEachRow"
+                ),
+                HashMap::<String, String>::from_iter(
+                    vec![
+                        ("param_source_table_1".to_string(), "table_1".to_string()),
+                        (
+                            "param_source_subquery_0".to_string(),
+                            "subquery_0".to_string(),
+                        ),
+                        (
+                            "param_source_subquery_1".to_string(),
+                            "subquery_1".to_string(),
+                        ),
+                    ]
+                    .into_iter(),
+                ),
+            ),
+            (
+                Query::with_source(
+                    vec![MetricOp::RowCount],
+                    Query::with_source(
+                        vec![MetricOp::RowCount],
+                        Query::with_source(
+                            vec![MetricOp::RowCount],
+                            Query::with_metric_ops(vec![MetricOp::RowCount]),
+                        ),
+                    ),
+                ),
+                concat!(
+                    "WITH\n",
+                    "subquery_0 as (\n",
+                    "SELECT count()as \"metric_row_count\"\n",
+                    "FROM {source_table_1:Identifier}\n",
+                    "),\n",
+                    "subquery_1 as (\n",
+                    "SELECT count()as \"metric_row_count\"\n",
+                    "FROM {source_subquery_0:Identifier}\n",
+                    "),\n",
+                    "subquery_2 as (\n",
+                    "SELECT count()as \"metric_row_count\"\n",
+                    "FROM {source_subquery_1:Identifier}\n",
+                    ")\n",
+                    "SELECT count()as \"metric_row_count\"\n",
+                    "FROM {source_subquery_2:Identifier}\n",
+                    "FORMAT JSONEachRow"
+                ),
+                HashMap::<String, String>::from_iter(
+                    vec![
+                        ("param_source_table_1".to_string(), "table_1".to_string()),
+                        (
+                            "param_source_subquery_0".to_string(),
+                            "subquery_0".to_string(),
+                        ),
+                        (
+                            "param_source_subquery_1".to_string(),
+                            "subquery_1".to_string(),
+                        ),
+                        (
+                            "param_source_subquery_2".to_string(),
+                            "subquery_2".to_string(),
+                        ),
+                    ]
+                    .into_iter(),
+                ),
+            ),
+        ];
+
+        let schema = schema_1();
+
+        for (query, sql, params) in cases.iter() {
+            let ch_query = ClickhouseQuery::build(query, &schema);
+
+            assert_eq!(&ch_query.sql, sql);
+            assert_eq!(&ch_query.params, params);
+        }
+    }
+
     /// Just return a schema with id 1.
     fn schema_1() -> Schema {
         Schema {
@@ -2127,6 +2253,13 @@ mod test {
         fn with_limit(metric_ops: Vec<MetricOp>, limit: u32) -> Query {
             Query {
                 limit: Some(limit),
+                ..Query::with_metric_ops(metric_ops)
+            }
+        }
+
+        fn with_source(metric_ops: Vec<MetricOp>, source: Query) -> Query {
+            Query {
+                source: Some(Box::new(source)),
                 ..Query::with_metric_ops(metric_ops)
             }
         }
