@@ -14,8 +14,12 @@ const DEF_ERR_CAP: usize = 8;
 // * validate that In filter has at least one value
 // * validate that non-combinator filters have fields
 // * validate that AND/OR filters have no field
+// * validate metric ops applicable data types
 // * sort fields exist
 // * quantile metric fraction must be in [0, 1]
+// * select item names are unique
+// * validate that all filter values are either bool, number or string
+// * validate that filters applied to timestamp fields are valid timestamps?
 
 pub fn validate(query: &Query, schema: &Schema) -> ValidationResult<()> {
     // make a list of all the queries involved by going through all the
