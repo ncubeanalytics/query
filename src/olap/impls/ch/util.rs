@@ -162,12 +162,12 @@ impl ClickhouseQuery {
 
         match &metric.op {
             Sum { fields } => {
-                self.sql.push_str("sum(");
+                self.add_agg_fn_name(metric, "sum");
                 self.add_metric_fields(&fields, '+');
             }
 
             Avg { field } => {
-                self.sql.push_str("avg(");
+                self.add_agg_fn_name(metric, "avg");
                 self.add_param(
                     &Self::field_name(field),
                     field.clone(),
@@ -176,17 +176,18 @@ impl ClickhouseQuery {
             }
 
             CountDistinct { fields } => {
-                self.sql.push_str("count(distinct ");
+                self.add_agg_fn_name(metric, "count");
+                self.sql.push_str("distinct ");
                 self.add_metric_fields(&fields, ',');
             }
 
             RowCount => {
                 // NOTE: Clickhouse `count()` is the same as `count(*)`.
-                self.sql.push_str("count(")
+                self.add_agg_fn_name(metric, "count");
             }
 
             Quantile { field, fraction } => {
-                self.sql.push_str("quantile(");
+                self.add_agg_fn_name(metric, "quantile");
 
                 // in Clickhouse, parameters to aggregate functions must be
                 // literals, so we can't add the fraction as a parameter;
@@ -206,6 +207,11 @@ impl ClickhouseQuery {
             }
         }
 
+        if !metric.filters.is_empty() {
+            self.sql.push(',');
+            self.add_filters(&metric.filters, FilterSeparator::And);
+        }
+
         self.sql.push_str(")as \"");
 
         // add the alias
@@ -215,6 +221,18 @@ impl ClickhouseQuery {
         self.sql.push_str(metric.final_name().as_ref());
 
         self.sql.push('"');
+    }
+
+    /// Adds a given aggregate function and appends `If` when metric has filters
+    /// followed by `(`.
+    fn add_agg_fn_name(&mut self, metric: &Metric, agg_fn: &str) {
+        self.sql.push_str(agg_fn);
+
+        if !metric.filters.is_empty() {
+            self.sql.push_str("If");
+        }
+
+        self.sql.push('(');
     }
 
     /// Add the list of metric fields to the sql query and parameters.
