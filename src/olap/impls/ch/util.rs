@@ -160,6 +160,8 @@ impl ClickhouseQuery {
     fn add_metric(&mut self, metric: &Metric) {
         use MetricOp::*;
 
+        let mut has_args = true;
+
         match &metric.op {
             Sum { fields } => {
                 self.add_agg_fn_name(metric, "sum");
@@ -184,6 +186,8 @@ impl ClickhouseQuery {
             RowCount => {
                 // NOTE: Clickhouse `count()` is the same as `count(*)`.
                 self.add_agg_fn_name(metric, "count");
+
+                has_args = false;
             }
 
             Quantile { field, fraction } => {
@@ -208,7 +212,9 @@ impl ClickhouseQuery {
         }
 
         if !metric.filters.is_empty() {
-            self.sql.push(',');
+            if has_args {
+                self.sql.push(',');
+            }
             self.add_filters(&metric.filters, FilterSeparator::And);
         }
 
