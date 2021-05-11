@@ -992,6 +992,26 @@ mod test {
                 ]),
             ),
             (
+                Query::with_totals(
+                    vec![MetricOp::RowCount],
+                    vec![Drilldown::with_field("test_drilldown")],
+                ),
+                concat!(
+                    "SELECT {field_test_drilldown:Identifier} AS \"drilldown_test_drilldown\"",
+                    ",count()AS \"metric_row_count\"\n",
+                    "FROM {source_table_1:Identifier}\n",
+                    "GROUP BY {field_test_drilldown:Identifier} WITH TOTALS\n",
+                    "FORMAT JSON"
+                ),
+                HashMap::from_iter(vec![
+                    (
+                        "param_field_test_drilldown".to_string(),
+                        "test_drilldown".to_string(),
+                    ),
+                    ("param_source_table_1".to_string(), "table_1".to_string()),
+                ]),
+            ),
+            (
                 Query::with_drilldown(
                     vec![MetricOp::Avg {
                         field: "test_field".to_string(),
@@ -1010,6 +1030,46 @@ mod test {
                     "FROM {source_table_1:Identifier}\n",
                     "GROUP BY {field_test_field:Identifier},{field_test_drilldown_1:Identifier},",
                     "{field_test_drilldown_2:Identifier}\n",
+                    "FORMAT JSON"
+                ),
+                HashMap::from_iter(
+                    vec![
+                        (
+                            "param_field_test_field".to_string(),
+                            "test_field".to_string(),
+                        ),
+                        (
+                            "param_field_test_drilldown_1".to_string(),
+                            "test_drilldown_1".to_string(),
+                        ),
+                        (
+                            "param_field_test_drilldown_2".to_string(),
+                            "test_drilldown_2".to_string(),
+                        ),
+                        ("param_source_table_1".to_string(), "table_1".to_string()),
+                    ]
+                    .into_iter(),
+                ),
+            ),
+            (
+                Query::with_totals(
+                    vec![MetricOp::Avg {
+                        field: "test_field".to_string(),
+                    }],
+                    vec![
+                        Drilldown::with_field("test_field"),
+                        Drilldown::with_field("test_drilldown_1"),
+                        Drilldown::with_field("test_drilldown_2"),
+                    ],
+                ),
+                concat!(
+                    "SELECT {field_test_field:Identifier} AS \"drilldown_test_field\",",
+                    "{field_test_drilldown_1:Identifier} AS \"drilldown_test_drilldown_1\",",
+                    "{field_test_drilldown_2:Identifier} AS \"drilldown_test_drilldown_2\",",
+                    "avg({field_test_field:Identifier})AS \"metric_avg_test_field\"\n",
+                    "FROM {source_table_1:Identifier}\n",
+                    "GROUP BY {field_test_field:Identifier},{field_test_drilldown_1:Identifier},",
+                    "{field_test_drilldown_2:Identifier} WITH TOTALS\n",
                     "FORMAT JSON"
                 ),
                 HashMap::from_iter(
@@ -2363,6 +2423,14 @@ mod test {
         fn with_source(metric_ops: Vec<MetricOp>, source: Query) -> Query {
             Query {
                 source: Some(Box::new(source)),
+                ..Query::with_metric_ops(metric_ops)
+            }
+        }
+
+        fn with_totals(metric_ops: Vec<MetricOp>, drilldown: Vec<Drilldown>) -> Query {
+            Query {
+                drilldown,
+                totals: true,
                 ..Query::with_metric_ops(metric_ops)
             }
         }
