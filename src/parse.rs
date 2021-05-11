@@ -20,6 +20,8 @@ pub struct Query {
     pub columns: Vec<String>,
     #[serde(default)]
     pub limit: Option<u32>,
+    #[serde(default)]
+    pub totals: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -896,7 +898,8 @@ mod test {
                     }
                 ],
                 "columns": ["field_5", "custom_sum_name", "count_distinct_field_3"],
-                "limit": 20
+                "limit": 20,
+                "totals": true
             }
             "#,
             Query {
@@ -979,6 +982,7 @@ mod test {
                     sort: vec![],
                     columns: vec![],
                     limit: None,
+                    totals: false,
                 })),
                 sort: vec![
                     Sort {
@@ -1003,6 +1007,7 @@ mod test {
                     "count_distinct_field_3".to_string(),
                 ],
                 limit: Some(20),
+                totals: true,
             },
         )];
 

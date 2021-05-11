@@ -20,8 +20,12 @@ mod util;
 
 use util::*;
 
-/// Default JSON response array capacity.
-const DEF_RES_CAP: usize = 128;
+/// Query result key names.
+/// Also used to build the response sent back to the caller.
+mod res_key {
+    pub const DATA: &str = "data";
+    pub const TOTALS: &str = "totals";
+}
 
 #[derive(Debug)]
 pub struct Clickhouse {
@@ -60,11 +64,11 @@ impl Clickhouse {
     }
 
     pub async fn run(&self, query: &Query, schema: &Schema) -> Result<JsonValue> {
-        let query = ClickhouseQuery::build(query, schema);
+        let ch_query = ClickhouseQuery::build(query, schema);
 
-        //println!("\n{}\n{:#?}\n", query.sql, query.params);
+        let result = self.send_query(ch_query).await?;
 
-        self.send_query(query).await
+        process_result(query, result)
     }
 
     async fn send_query(&self, query: ClickhouseQuery) -> Result<JsonValue> {
@@ -90,16 +94,32 @@ impl Clickhouse {
             return Err(Error::Internal);
         }
 
-        parse_ndjson(&body_text)
+        Ok(json::parse(&body_text)?)
     }
 }
 
-fn parse_ndjson(raw_ndjson: &str) -> Result<JsonValue> {
-    let mut array = Vec::with_capacity(DEF_RES_CAP);
+/// Process the Clickhouse query result. Extract the relevant and remove the
+/// irrelevant parts.
+fn process_result(query: &Query, mut result: JsonValue) -> Result<JsonValue> {
+    // 1 for data, 1 for totals
+    let mut processed = json::object::Object::with_capacity(2);
 
-    for line in raw_ndjson.lines() {
-        array.push(json::parse(line)?);
+    let data = result[res_key::DATA].take();
+
+    processed.insert(res_key::DATA, data);
+
+    if query.totals {
+        let mut totals = result[res_key::TOTALS].take();
+
+        // remove drilldown fields from totals
+        for drilldown in query.drilldown.iter() {
+            let name = drilldown.final_name();
+
+            totals.remove(name.as_ref());
+        }
+
+        processed.insert(res_key::TOTALS, totals);
     }
 
-    Ok(JsonValue::Array(array))
+    Ok(processed.into())
 }
