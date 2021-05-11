@@ -880,6 +880,80 @@ mod test {
     }
 
     #[test]
+    fn test_metric_filters_clickhouse_query() {
+        let cases = [
+            (
+                Query::with_metrics(vec![Metric {
+                    name: None,
+                    op: MetricOp::Sum {
+                        fields: vec!["field_1".to_string(), "field_2".to_string()],
+                    },
+                    filters: vec![Filter {
+                        field: Some("field_3".to_string()),
+                        kind: FilterKind::Equal(Value::Null),
+                        negate: false,
+                    }],
+                }]),
+                concat!(
+                    "SELECT sumIf({field_field_1:Identifier}+{field_field_2:Identifier},",
+                    "{field_field_3:Identifier} IS NULL)as \"metric_sum_field_1_field_2\"\n",
+                    "FROM {source_table_1:Identifier}\n",
+                    "FORMAT JSONEachRow"
+                ),
+                HashMap::<String, String>::from_iter(
+                    vec![
+                        ("param_source_table_1".to_string(), "table_1".to_string()),
+                        ("param_field_field_1".to_string(), "field_1".to_string()),
+                        ("param_field_field_2".to_string(), "field_2".to_string()),
+                        ("param_field_field_3".to_string(), "field_3".to_string()),
+                    ]
+                    .into_iter(),
+                ),
+            ),
+            (
+                Query::with_metrics(vec![Metric {
+                    name: None,
+                    op: MetricOp::RowCount,
+                    filters: vec![Filter {
+                        field: Some("filter_field".to_string()),
+                        kind: FilterKind::Lt(20.into()),
+                        negate: false,
+                    }],
+                }]),
+                concat!(
+                    "SELECT countIf({field_filter_field:Identifier}<",
+                    "{filter_0_filter_filter_field_lt_value:Double})as \"metric_row_count\"\n",
+                    "FROM {source_table_1:Identifier}\n",
+                    "FORMAT JSONEachRow"
+                ),
+                HashMap::<String, String>::from_iter(
+                    vec![
+                        ("param_source_table_1".to_string(), "table_1".to_string()),
+                        (
+                            "param_field_filter_field".to_string(),
+                            "filter_field".to_string(),
+                        ),
+                        (
+                            "param_filter_0_filter_filter_field_lt_value".to_string(),
+                            "20".to_string(),
+                        ),
+                    ]
+                    .into_iter(),
+                ),
+            ),
+        ];
+
+        let schema = schema_1();
+
+        for (query, sql, params) in cases.iter() {
+            let ch_query = ClickhouseQuery::build(query, &schema);
+
+            assert_eq!(&ch_query.sql, sql);
+            assert_eq!(&ch_query.params, params);
+        }
+    }
+
+    #[test]
     fn test_drilldown_clickhouse_query() {
         let cases = [
             (
