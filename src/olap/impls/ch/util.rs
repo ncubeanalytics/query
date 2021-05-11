@@ -107,7 +107,7 @@ impl ClickhouseQuery {
 
         self.sql.push_str(&subquery_name);
 
-        self.sql.push_str(" as (\n");
+        self.sql.push_str(" AS (\n");
 
         self.add_query(query, source_name);
 
@@ -218,7 +218,7 @@ impl ClickhouseQuery {
             self.add_filters(&metric.filters, FilterSeparator::And);
         }
 
-        self.sql.push_str(")as \"");
+        self.sql.push_str(")AS \"");
 
         // add the alias
         // params don't work for aliases, so we need to add them directly
@@ -283,7 +283,7 @@ impl ClickhouseQuery {
 
             // FIXME: MITIGATE SQL INJECTION
 
-            self.sql.push_str(" as \"");
+            self.sql.push_str(" AS \"");
 
             self.sql.push_str(drilldown.final_name().as_ref());
 
@@ -749,7 +749,7 @@ mod test {
                     fields: vec!["test".to_string()],
                 }]),
                 concat!(
-                    "SELECT sum({field_test:Identifier})as \"metric_sum_test\"\n",
+                    "SELECT sum({field_test:Identifier})AS \"metric_sum_test\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "FORMAT JSONEachRow"
                 ),
@@ -766,7 +766,7 @@ mod test {
                     field: "testing".to_string(),
                 }]),
                 concat!(
-                    "SELECT avg({field_testing:Identifier})as \"metric_avg_testing\"\n",
+                    "SELECT avg({field_testing:Identifier})AS \"metric_avg_testing\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "FORMAT JSONEachRow"
                 ),
@@ -781,7 +781,7 @@ mod test {
                 }]),
                 concat!(
                     "SELECT count(distinct {field_cd1:Identifier},{field_cd2:Identifier})",
-                    "as \"metric_count_distinct_cd1_cd2\"\n",
+                    "AS \"metric_count_distinct_cd1_cd2\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "FORMAT JSONEachRow"
                 ),
@@ -794,7 +794,7 @@ mod test {
             (
                 Query::with_metric_ops(vec![MetricOp::RowCount]),
                 concat!(
-                    "SELECT count()as \"metric_row_count\"\n",
+                    "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "FORMAT JSONEachRow"
                 ),
@@ -808,7 +808,7 @@ mod test {
                     fraction: 0.321,
                 }]),
                 concat!(
-                    "SELECT quantile(0.321)({field_test_quantile:Identifier})as ",
+                    "SELECT quantile(0.321)({field_test_quantile:Identifier})AS ",
                     "\"metric_quantile_test_quantile\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "FORMAT JSONEachRow"
@@ -844,12 +844,12 @@ mod test {
                 concat!(
                     "SELECT ",
                     "sum({field_sum1:Identifier}+{field_sum2:Identifier})",
-                    "as \"metric_sum_sum1_sum2\",",
-                    "avg({field_avg:Identifier})as \"metric_avg_avg\",",
+                    "AS \"metric_sum_sum1_sum2\",",
+                    "avg({field_avg:Identifier})AS \"metric_avg_avg\",",
                     "count(distinct {field_cd1:Identifier},",
-                    "{field_cd2:Identifier})as \"metric_count_distinct_cd1_cd2\",",
-                    "count()as \"metric_row_count\",",
-                    "quantile(0.1234)({field_quantile:Identifier})as ",
+                    "{field_cd2:Identifier})AS \"metric_count_distinct_cd1_cd2\",",
+                    "count()AS \"metric_row_count\",",
+                    "quantile(0.1234)({field_quantile:Identifier})AS ",
                     "\"metric_quantile_quantile\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "FORMAT JSONEachRow"
@@ -896,7 +896,7 @@ mod test {
                 }]),
                 concat!(
                     "SELECT sumIf({field_field_1:Identifier}+{field_field_2:Identifier},",
-                    "{field_field_3:Identifier} IS NULL)as \"metric_sum_field_1_field_2\"\n",
+                    "{field_field_3:Identifier} IS NULL)AS \"metric_sum_field_1_field_2\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "FORMAT JSONEachRow"
                 ),
@@ -922,7 +922,7 @@ mod test {
                 }]),
                 concat!(
                     "SELECT countIf({field_filter_field:Identifier}<",
-                    "{filter_0_filter_filter_field_lt_value:Double})as \"metric_row_count\"\n",
+                    "{filter_0_filter_filter_field_lt_value:Double})AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "FORMAT JSONEachRow"
                 ),
@@ -959,7 +959,7 @@ mod test {
             (
                 Query::with_metric_ops(vec![MetricOp::RowCount]),
                 concat!(
-                    "SELECT count()as \"metric_row_count\"\n",
+                    "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "FORMAT JSONEachRow"
                 ),
@@ -973,8 +973,8 @@ mod test {
                     vec![Drilldown::with_field("test_drilldown")],
                 ),
                 concat!(
-                    "SELECT {field_test_drilldown:Identifier} as \"drilldown_test_drilldown\"",
-                    ",count()as \"metric_row_count\"\n",
+                    "SELECT {field_test_drilldown:Identifier} AS \"drilldown_test_drilldown\"",
+                    ",count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "GROUP BY {field_test_drilldown:Identifier}\n",
                     "FORMAT JSONEachRow"
@@ -999,10 +999,10 @@ mod test {
                     ],
                 ),
                 concat!(
-                    "SELECT {field_test_field:Identifier} as \"drilldown_test_field\",",
-                    "{field_test_drilldown_1:Identifier} as \"drilldown_test_drilldown_1\",",
-                    "{field_test_drilldown_2:Identifier} as \"drilldown_test_drilldown_2\",",
-                    "avg({field_test_field:Identifier})as \"metric_avg_test_field\"\n",
+                    "SELECT {field_test_field:Identifier} AS \"drilldown_test_field\",",
+                    "{field_test_drilldown_1:Identifier} AS \"drilldown_test_drilldown_1\",",
+                    "{field_test_drilldown_2:Identifier} AS \"drilldown_test_drilldown_2\",",
+                    "avg({field_test_field:Identifier})AS \"metric_avg_test_field\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "GROUP BY {field_test_field:Identifier},{field_test_drilldown_1:Identifier},",
                     "{field_test_drilldown_2:Identifier}\n",
@@ -1052,7 +1052,7 @@ mod test {
                     }],
                 ),
                 concat!(
-                    "SELECT count()as \"metric_row_count\"\n",
+                    "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE {field_test:Identifier}={filter_0_filter_test_equal_value:Double}\n",
                     "FORMAT JSONEachRow"
@@ -1079,7 +1079,7 @@ mod test {
                     }],
                 ),
                 concat!(
-                    "SELECT count()as \"metric_row_count\"\n",
+                    "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "{field_test:Identifier}!={filter_0_filter_test_not_equal_value:Double}\n",
@@ -1107,7 +1107,7 @@ mod test {
                     }],
                 ),
                 concat!(
-                    "SELECT count()as \"metric_row_count\"\n",
+                    "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE {field_test:Identifier} IS NULL\n",
                     "FORMAT JSONEachRow"
@@ -1130,7 +1130,7 @@ mod test {
                     }],
                 ),
                 concat!(
-                    "SELECT count()as \"metric_row_count\"\n",
+                    "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE {field_test:Identifier} IS NOT NULL\n",
                     "FORMAT JSONEachRow"
@@ -1153,7 +1153,7 @@ mod test {
                     }],
                 ),
                 concat!(
-                    "SELECT count()as \"metric_row_count\"\n",
+                    "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "{field_test:Identifier} IN[",
@@ -1193,7 +1193,7 @@ mod test {
                     }],
                 ),
                 concat!(
-                    "SELECT count()as \"metric_row_count\"\n",
+                    "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "{field_test:Identifier} NOT IN[",
@@ -1233,7 +1233,7 @@ mod test {
                     }],
                 ),
                 concat!(
-                    "SELECT count()as \"metric_row_count\"\n",
+                    "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "{field_test:Identifier}<{filter_0_filter_test_lt_value:Double}\n",
@@ -1261,7 +1261,7 @@ mod test {
                     }],
                 ),
                 concat!(
-                    "SELECT count()as \"metric_row_count\"\n",
+                    "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "NOT {field_test:Identifier}<{filter_0_filter_test_not_lt_value:Double}\n",
@@ -1289,7 +1289,7 @@ mod test {
                     }],
                 ),
                 concat!(
-                    "SELECT count()as \"metric_row_count\"\n",
+                    "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "{field_test:Identifier}<={filter_0_filter_test_lte_value:Double}\n",
@@ -1317,7 +1317,7 @@ mod test {
                     }],
                 ),
                 concat!(
-                    "SELECT count()as \"metric_row_count\"\n",
+                    "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "NOT {field_test:Identifier}<={filter_0_filter_test_not_lte_value:Double}\n",
@@ -1345,7 +1345,7 @@ mod test {
                     }],
                 ),
                 concat!(
-                    "SELECT count()as \"metric_row_count\"\n",
+                    "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "{field_test:Identifier}>{filter_0_filter_test_gt_value:Double}\n",
@@ -1373,7 +1373,7 @@ mod test {
                     }],
                 ),
                 concat!(
-                    "SELECT count()as \"metric_row_count\"\n",
+                    "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "NOT {field_test:Identifier}>{filter_0_filter_test_not_gt_value:Double}\n",
@@ -1401,7 +1401,7 @@ mod test {
                     }],
                 ),
                 concat!(
-                    "SELECT count()as \"metric_row_count\"\n",
+                    "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "{field_test:Identifier}>={filter_0_filter_test_gte_value:Double}\n",
@@ -1429,7 +1429,7 @@ mod test {
                     }],
                 ),
                 concat!(
-                    "SELECT count()as \"metric_row_count\"\n",
+                    "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "NOT {field_test:Identifier}>={filter_0_filter_test_not_gte_value:Double}\n",
@@ -1457,7 +1457,7 @@ mod test {
                     }],
                 ),
                 concat!(
-                    "SELECT count()as \"metric_row_count\"\n",
+                    "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "({field_test:Identifier}>{filter_0_filter_test_range_value:Double}",
@@ -1498,7 +1498,7 @@ mod test {
                     ],
                 ),
                 concat!(
-                    "SELECT count()as \"metric_row_count\"\n",
+                    "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "{field_test_1:Identifier}={filter_0_filter_test_1_equal_value:Double}",
@@ -1540,7 +1540,7 @@ mod test {
                     }],
                 ),
                 concat!(
-                    "SELECT count()as \"metric_row_count\"\n",
+                    "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "({field_test_1:Identifier}={filter_0_filter_test_1_equal_value:Double}",
@@ -1582,7 +1582,7 @@ mod test {
                     }],
                 ),
                 concat!(
-                    "SELECT count()as \"metric_row_count\"\n",
+                    "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "NOT({field_test_1:Identifier}={filter_0_filter_test_1_equal_value:Double}",
@@ -1624,7 +1624,7 @@ mod test {
                     }],
                 ),
                 concat!(
-                    "SELECT count()as \"metric_row_count\"\n",
+                    "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "({field_test_1:Identifier}={filter_0_filter_test_1_equal_value:Double}",
@@ -1666,7 +1666,7 @@ mod test {
                     }],
                 ),
                 concat!(
-                    "SELECT count()as \"metric_row_count\"\n",
+                    "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "NOT({field_test_1:Identifier}={filter_0_filter_test_1_equal_value:Double}",
@@ -1788,7 +1788,7 @@ mod test {
                     ],
                 ),
                 concat!(
-                    "SELECT count()as \"metric_row_count\"\n",
+                    "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE (",
                     "{field_test_1:Identifier}={filter_0_filter_test_1_equal_value:Double} OR ",
@@ -1932,7 +1932,7 @@ mod test {
                     }],
                 ),
                 concat!(
-                    "SELECT count()as \"metric_row_count\"\n",
+                    "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "ORDER BY {sort_test_sort_asc_nulls_last_field:Identifier} ASC NULLS LAST\n",
                     "FORMAT JSONEachRow"
@@ -1958,7 +1958,7 @@ mod test {
                     }],
                 ),
                 concat!(
-                    "SELECT count()as \"metric_row_count\"\n",
+                    "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "ORDER BY {sort_test_sort_desc_nulls_last_field:Identifier} DESC NULLS LAST\n",
                     "FORMAT JSONEachRow"
@@ -1984,7 +1984,7 @@ mod test {
                     }],
                 ),
                 concat!(
-                    "SELECT count()as \"metric_row_count\"\n",
+                    "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "ORDER BY {sort_test_sort_asc_nulls_first_field:Identifier} ASC NULLS FIRST\n",
                     "FORMAT JSONEachRow"
@@ -2010,7 +2010,7 @@ mod test {
                     }],
                 ),
                 concat!(
-                    "SELECT count()as \"metric_row_count\"\n",
+                    "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "ORDER BY ",
                     "{sort_test_sort_desc_nulls_first_field:Identifier} DESC NULLS FIRST\n",
@@ -2044,7 +2044,7 @@ mod test {
                     ],
                 ),
                 concat!(
-                    "SELECT count()as \"metric_row_count\"\n",
+                    "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "ORDER BY ",
                     "{sort_test_1_desc_nulls_first_field:Identifier} DESC NULLS FIRST,",
@@ -2093,7 +2093,7 @@ mod test {
                     ],
                 ),
                 concat!(
-                    "SELECT count()as \"metric_row_count\"\n",
+                    "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "ORDER BY ",
                     "{sort_test_1_desc_nulls_first_field:Identifier} DESC NULLS FIRST,",
@@ -2143,7 +2143,7 @@ mod test {
         let query = Query::with_limit(vec![MetricOp::RowCount], 111);
 
         let sql = concat!(
-            "SELECT count()as \"metric_row_count\"\n",
+            "SELECT count()AS \"metric_row_count\"\n",
             "FROM {source_table_1:Identifier}\n",
             "LIMIT {limit_value:UInt32}\n",
             "FORMAT JSONEachRow"
@@ -2173,11 +2173,11 @@ mod test {
                 ),
                 concat!(
                     "WITH\n",
-                    "subquery_0 as (\n",
-                    "SELECT count()as \"metric_row_count\"\n",
+                    "subquery_0 AS (\n",
+                    "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     ")\n",
-                    "SELECT count()as \"metric_row_count\"\n",
+                    "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_subquery_0:Identifier}\n",
                     "FORMAT JSONEachRow"
                 ),
@@ -2202,15 +2202,15 @@ mod test {
                 ),
                 concat!(
                     "WITH\n",
-                    "subquery_0 as (\n",
-                    "SELECT count()as \"metric_row_count\"\n",
+                    "subquery_0 AS (\n",
+                    "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "),\n",
-                    "subquery_1 as (\n",
-                    "SELECT count()as \"metric_row_count\"\n",
+                    "subquery_1 AS (\n",
+                    "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_subquery_0:Identifier}\n",
                     ")\n",
-                    "SELECT count()as \"metric_row_count\"\n",
+                    "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_subquery_1:Identifier}\n",
                     "FORMAT JSONEachRow"
                 ),
@@ -2242,19 +2242,19 @@ mod test {
                 ),
                 concat!(
                     "WITH\n",
-                    "subquery_0 as (\n",
-                    "SELECT count()as \"metric_row_count\"\n",
+                    "subquery_0 AS (\n",
+                    "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "),\n",
-                    "subquery_1 as (\n",
-                    "SELECT count()as \"metric_row_count\"\n",
+                    "subquery_1 AS (\n",
+                    "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_subquery_0:Identifier}\n",
                     "),\n",
-                    "subquery_2 as (\n",
-                    "SELECT count()as \"metric_row_count\"\n",
+                    "subquery_2 AS (\n",
+                    "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_subquery_1:Identifier}\n",
                     ")\n",
-                    "SELECT count()as \"metric_row_count\"\n",
+                    "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_subquery_2:Identifier}\n",
                     "FORMAT JSONEachRow"
                 ),
