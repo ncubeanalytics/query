@@ -8,6 +8,7 @@ const DEF_SOURCE_CAP: usize = 16;
 const DEF_ERR_CAP: usize = 8;
 
 // TODO:
+// * validate that query has at least 1 metric
 // * validate that metrics with field lists have at least 1 field
 // * validate that filter values respect field data types
 // * validate that AND/OR filters have at least 2 subfilters
