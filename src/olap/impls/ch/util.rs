@@ -2449,6 +2449,216 @@ mod test {
         }
     }
 
+    #[test]
+    fn test_columns_clickhouse_query() {
+        let cases = [
+            (
+                Query::with_columns(
+                    vec![
+                        Metric {
+                            name: None,
+                            op: MetricOp::RowCount,
+                            filters: vec![],
+                        },
+                        Metric {
+                            name: None,
+                            op: MetricOp::Sum {
+                                fields: vec!["sum_field".to_string()],
+                            },
+                            filters: vec![],
+                        },
+                        Metric {
+                            name: Some("custom_avg_name".to_string()),
+                            op: MetricOp::Avg {
+                                field: "avg_field".to_string(),
+                            },
+                            filters: vec![],
+                        },
+                    ],
+                    vec![
+                        Drilldown {
+                            name: None,
+                            field: "drilldown_field_1".to_string(),
+                        },
+                        Drilldown {
+                            name: Some("custom_drilldown_name".to_string()),
+                            field: "drilldown_field_2".to_string(),
+                        },
+                    ],
+                    vec![
+                        "metric_sum_sum_field",
+                        "custom_drilldown_name",
+                        "custom_avg_name",
+                        "metric_row_count",
+                        "drilldown_drilldown_field_1",
+                    ]
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect(),
+                ),
+                concat!(
+                    "SELECT ",
+                    "sum({field_sum_field:Identifier})AS \"metric_sum_sum_field\",",
+                    "{field_drilldown_field_2:Identifier} AS \"custom_drilldown_name\",",
+                    "avg({field_avg_field:Identifier})AS \"custom_avg_name\",",
+                    "count()AS \"metric_row_count\",",
+                    "{field_drilldown_field_1:Identifier} AS \"drilldown_drilldown_field_1\"\n",
+                    "FROM {source_table_1:Identifier}\n",
+                    "GROUP BY {field_drilldown_field_1:Identifier},",
+                    "{field_drilldown_field_2:Identifier}\n",
+                    "FORMAT JSON"
+                ),
+                HashMap::<String, String>::from_iter(
+                    vec![
+                        ("param_field_sum_field".to_string(), "sum_field".to_string()),
+                        (
+                            "param_field_drilldown_field_2".to_string(),
+                            "drilldown_field_2".to_string(),
+                        ),
+                        ("param_field_avg_field".to_string(), "avg_field".to_string()),
+                        (
+                            "param_field_drilldown_field_1".to_string(),
+                            "drilldown_field_1".to_string(),
+                        ),
+                        ("param_source_table_1".to_string(), "table_1".to_string()),
+                    ]
+                    .into_iter(),
+                ),
+            ),
+            (
+                Query::with_columns(
+                    vec![
+                        Metric {
+                            name: Some("ordered_metric_1".to_string()),
+                            op: MetricOp::RowCount,
+                            filters: vec![],
+                        },
+                        Metric {
+                            name: Some("ordered_metric_2".to_string()),
+                            op: MetricOp::RowCount,
+                            filters: vec![],
+                        },
+                        Metric {
+                            name: Some("unordered_metric_1".to_string()),
+                            op: MetricOp::RowCount,
+                            filters: vec![],
+                        },
+                        Metric {
+                            name: Some("unordered_metric_2".to_string()),
+                            op: MetricOp::RowCount,
+                            filters: vec![],
+                        },
+                    ],
+                    vec![
+                        Drilldown {
+                            name: Some("ordered_drilldown_1".to_string()),
+                            field: "field_1".to_string(),
+                        },
+                        Drilldown {
+                            name: Some("ordered_drilldown_2".to_string()),
+                            field: "field_2".to_string(),
+                        },
+                        Drilldown {
+                            name: Some("unordered_drilldown_1".to_string()),
+                            field: "field_3".to_string(),
+                        },
+                        Drilldown {
+                            name: Some("unordered_drilldown_2".to_string()),
+                            field: "field_4".to_string(),
+                        },
+                    ],
+                    vec![
+                        "ordered_metric_2",
+                        "ordered_drilldown_2",
+                        "ordered_metric_1",
+                        "ordered_drilldown_1",
+                    ]
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect(),
+                ),
+                concat!(
+                    "SELECT count()AS \"ordered_metric_2\",",
+                    "{field_field_2:Identifier} AS \"ordered_drilldown_2\",",
+                    "count()AS \"ordered_metric_1\",",
+                    "{field_field_1:Identifier} AS \"ordered_drilldown_1\",",
+                    "{field_field_3:Identifier} AS \"unordered_drilldown_1\",",
+                    "{field_field_4:Identifier} AS \"unordered_drilldown_2\",",
+                    "count()AS \"unordered_metric_1\",",
+                    "count()AS \"unordered_metric_2\"\n",
+                    "FROM {source_table_1:Identifier}\n",
+                    "GROUP BY {field_field_1:Identifier},{field_field_2:Identifier},",
+                    "{field_field_3:Identifier},{field_field_4:Identifier}\n",
+                    "FORMAT JSON"
+                ),
+                HashMap::from_iter(
+                    vec![
+                        ("param_field_field_1".to_string(), "field_1".to_string()),
+                        ("param_field_field_2".to_string(), "field_2".to_string()),
+                        ("param_field_field_3".to_string(), "field_3".to_string()),
+                        ("param_field_field_4".to_string(), "field_4".to_string()),
+                        ("param_source_table_1".to_string(), "table_1".to_string()),
+                    ]
+                    .into_iter(),
+                ),
+            ),
+            (
+                Query::with_columns(
+                    vec![
+                        Metric {
+                            name: Some("metric_1".to_string()),
+                            op: MetricOp::RowCount,
+                            filters: vec![],
+                        },
+                        Metric {
+                            name: Some("metric_2".to_string()),
+                            op: MetricOp::RowCount,
+                            filters: vec![],
+                        },
+                    ],
+                    vec![Drilldown {
+                        name: Some("drilldown_1".to_string()),
+                        field: "field_1".to_string(),
+                    }],
+                    vec![
+                        "doesn't_exist",
+                        "metric_2",
+                        "drilldown_1",
+                        "doesn't_exist_either",
+                        "metric_1",
+                    ]
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect(),
+                ),
+                concat!(
+                    "SELECT count()AS \"metric_2\",",
+                    "{field_field_1:Identifier} AS \"drilldown_1\",",
+                    "count()AS \"metric_1\"\n",
+                    "FROM {source_table_1:Identifier}\n",
+                    "GROUP BY {field_field_1:Identifier}\n",
+                    "FORMAT JSON"
+                ),
+                HashMap::from_iter(
+                    vec![
+                        ("param_field_field_1".to_string(), "field_1".to_string()),
+                        ("param_source_table_1".to_string(), "table_1".to_string()),
+                    ]
+                    .into_iter(),
+                ),
+            ),
+        ];
+
+        let schema = schema_1();
+
+        for (query, sql, params) in cases.iter() {
+            let ch_query = ClickhouseQuery::build(query, &schema);
+
+            assert_eq!(&ch_query.sql, sql);
+            assert_eq!(&ch_query.params, params);
+        }
+    }
+
     /// Just return a schema with id 1.
     fn schema_1() -> Schema {
         Schema {
@@ -2528,6 +2738,18 @@ mod test {
                 drilldown,
                 totals: true,
                 ..Query::with_metric_ops(metric_ops)
+            }
+        }
+
+        fn with_columns(
+            metrics: Vec<Metric>,
+            drilldown: Vec<Drilldown>,
+            columns: Vec<String>,
+        ) -> Query {
+            Query {
+                columns,
+                drilldown,
+                ..Query::with_metrics(metrics)
             }
         }
     }
