@@ -52,11 +52,7 @@ impl Core {
         // TODO: validate the query
 
         // run the query
-        let result_rows = self.ch.run(&query, &schema).await?;
-
-        Ok(json::object! {
-            "data": result_rows
-        })
+        self.ch.run(&query, &schema).await
     }
 
     /// Make sure that core is no longer used anywhere before calling this
