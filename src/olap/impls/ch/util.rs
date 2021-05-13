@@ -343,8 +343,6 @@ impl ClickhouseQuery {
     /// Because metrics are required and are inserted after drilldowns, a
     /// trailing comma will also be inserted.
     fn add_drilldown_list_select(&mut self, drilldowns: &[Drilldown]) {
-        let mut drilldowns = drilldowns.iter();
-
         for drilldown in drilldowns {
             self.add_drilldown_select(drilldown);
             self.sql.push(',');
