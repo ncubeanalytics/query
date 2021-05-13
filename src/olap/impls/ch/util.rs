@@ -116,27 +116,98 @@ impl ClickhouseQuery {
         subquery_name
     }
 
-    fn add_query(&mut self, subquery: &Query, source_name: String) {
+    fn add_query(&mut self, query: &Query, source_name: String) {
         self.sql.push_str("SELECT ");
 
         // select items
-        self.add_drilldown_select(&subquery.drilldown);
-        self.add_metrics(&subquery.metrics);
+        self.add_columns(query);
 
         // insert schema table name
         self.add_from(source_name);
 
         // where (filters)
-        self.add_filters_where(&subquery.filters);
+        self.add_filters_where(&query.filters);
 
         // group by
-        self.add_drilldown_group_by(&subquery.drilldown, subquery.totals);
+        self.add_drilldown_group_by(&query.drilldown, query.totals);
 
         // order by
-        self.add_sort_fields(&subquery.sort);
+        self.add_sort_fields(&query.sort);
 
         // limit
-        self.add_limit(subquery.limit);
+        self.add_limit(query.limit);
+    }
+
+    /// Add the metrics and drilldowns in the given order.
+    /// Any items that are not part of query `columns` will be appended to the
+    /// list, drilldown first, metrics second.
+    fn add_columns(&mut self, query: &Query) {
+        // if column order not provided, just add drilldown, then metrics
+        if query.columns.is_empty() {
+            self.add_drilldown_list_select(&query.drilldown);
+            self.add_metrics(&query.metrics);
+
+            return;
+        }
+
+        // index column positions by name
+        let index: HashMap<&str, usize> = query
+            .columns
+            .iter()
+            .enumerate()
+            .map(|(i, name)| (name.as_str(), i))
+            .collect();
+
+        // create the list of ordered columns with enough room for all columns
+        let mut ordered = Vec::with_capacity(query.drilldown.len() + query.metrics.len());
+
+        // insert as many empty items as columns
+        ordered.resize(query.columns.len(), None);
+
+        // add drilldown to ordered list
+        for drilldown in query.drilldown.iter() {
+            let name = drilldown.final_name();
+            let column = Some(Column::Drilldown(drilldown));
+
+            if let Some(i) = index.get(name.as_ref()) {
+                // insert at index if part of columns list
+                ordered[*i] = column;
+            } else {
+                // otherwise add to end of ordered list
+                ordered.push(column)
+            }
+        }
+
+        // add metrics to ordered list;
+        // same as drilldown
+        for metric in query.metrics.iter() {
+            let name = metric.final_name();
+            let column = Some(Column::Metric(metric));
+
+            if let Some(i) = index.get(name.as_ref()) {
+                ordered[*i] = column;
+            } else {
+                ordered.push(column);
+            }
+        }
+
+        let mut columns = ordered.iter().filter(|c| c.is_some());
+
+        if let Some(Some(column)) = columns.next() {
+            self.add_column(column);
+        }
+
+        while let Some(Some(column)) = columns.next() {
+            self.sql.push(',');
+            self.add_column(column);
+        }
+    }
+
+    fn add_column(&mut self, column: &Column) {
+        match column {
+            Column::Drilldown(drilldown) => self.add_drilldown_select(drilldown),
+            Column::Metric(metric) => self.add_metric(metric),
+        }
     }
 
     /// Add a list of metrics to the sql and params of a Clickhouse query.
@@ -271,24 +342,31 @@ impl ClickhouseQuery {
     ///
     /// Because metrics are required and are inserted after drilldowns, a
     /// trailing comma will also be inserted.
-    fn add_drilldown_select(&mut self, drilldowns: &[Drilldown]) {
+    fn add_drilldown_list_select(&mut self, drilldowns: &[Drilldown]) {
+        let mut drilldowns = drilldowns.iter();
+
         for drilldown in drilldowns {
-            let field = drilldown.field.clone();
-
-            self.add_param(
-                &Self::field_name(&field),
-                field,
-                ClickhouseDataType::Identifier,
-            );
-
-            // FIXME: MITIGATE SQL INJECTION
-
-            self.sql.push_str(" AS \"");
-
-            self.sql.push_str(drilldown.final_name().as_ref());
-
-            self.sql.push_str("\",");
+            self.add_drilldown_select(drilldown);
+            self.sql.push(',');
         }
+    }
+
+    fn add_drilldown_select(&mut self, drilldown: &Drilldown) {
+        let field = drilldown.field.clone();
+
+        self.add_param(
+            &Self::field_name(&field),
+            field,
+            ClickhouseDataType::Identifier,
+        );
+
+        // FIXME: MITIGATE SQL INJECTION
+
+        self.sql.push_str(" AS \"");
+
+        self.sql.push_str(drilldown.final_name().as_ref());
+
+        self.sql.push('"');
     }
 
     /// Add the `GROUP BY` clause with the drilldown items.
@@ -730,6 +808,24 @@ impl FilterSeparator {
             And => Self::AND,
             Or => Self::OR,
         }
+    }
+}
+
+#[derive(Debug, Clone)]
+enum Column<'c> {
+    Drilldown(&'c Drilldown),
+    Metric(&'c Metric),
+}
+
+impl<'c> From<&'c Drilldown> for Column<'c> {
+    fn from(drilldown: &'c Drilldown) -> Column<'c> {
+        Column::Drilldown(drilldown)
+    }
+}
+
+impl<'c> From<&'c Metric> for Column<'c> {
+    fn from(metric: &'c Metric) -> Column<'c> {
+        Column::Metric(metric)
     }
 }
 
