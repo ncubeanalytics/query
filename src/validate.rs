@@ -22,6 +22,8 @@ const DEF_ERR_CAP: usize = 8;
 // * validate that all filter values are either bool, number or string
 // * validate that filters applied to timestamp fields are valid timestamps?
 // * totals can be only be true in the main query and not in subqueries
+// * all column names in `columns` must exist, either as drilldown or metrics
+// * columns list should not have duplicates
 
 pub fn validate(query: &Query, schema: &Schema) -> ValidationResult<()> {
     // make a list of all the queries involved by going through all the
