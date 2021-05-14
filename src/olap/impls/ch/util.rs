@@ -191,13 +191,13 @@ impl ClickhouseQuery {
             }
         }
 
-        let mut columns = ordered.iter().filter(|c| c.is_some());
+        let mut columns = ordered.iter().flatten();
 
-        if let Some(Some(column)) = columns.next() {
+        if let Some(column) = columns.next() {
             self.add_column(column);
         }
 
-        while let Some(Some(column)) = columns.next() {
+        for column in columns {
             self.sql.push(',');
             self.add_column(column);
         }
