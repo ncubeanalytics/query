@@ -227,7 +227,6 @@ impl ClickhouseQuery {
     }
 
     /// Add a metric to the sql and params of a Clickhouse query.
-    /// Will prepend a comma if `leading_comma` is true.
     fn add_metric(&mut self, metric: &Metric) {
         use MetricOp::*;
 
