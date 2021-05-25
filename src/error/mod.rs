@@ -37,6 +37,7 @@ pub enum Error {
     },
     Reqwest(ReqError),
     Validation(ValidationError),
+    ValidationList(Vec<ValidationError>),
     SchemaStreamNone,
     /// Used when the schema tracking task is closed before receiving a stop
     /// command.
@@ -84,6 +85,14 @@ impl fmt::Display for Error {
             ClickhouseHTTP { details } => write!(f, "Clickhouse HTTP client error: {}", details),
             Reqwest(e) => write!(f, "Reqwest error: {}", e),
             Validation(e) => write!(f, "Validation error: {}", e),
+            ValidationList(e) => {
+                write!(f, "Validation errors: ")?;
+                for err in e {
+                    write!(f, "{}; ", err)?;
+                }
+                Ok(())
+            }
+
             SchemaStreamNone => write!(f, "Schema definition stream returned None"),
             SchemasTaskClosed => write!(f, "Schema tracking task stopped without a stop command"),
             Internal => write!(f, "Internal server error"),
@@ -106,6 +115,7 @@ impl StdError for Error {
             ClickhouseHTTP { .. } => None,
             Reqwest(e) => Some(e),
             Validation(e) => Some(e),
+            ValidationList(_) => None,
             SchemaStreamNone => None,
             SchemasTaskClosed => None,
             Internal => None,
@@ -158,5 +168,11 @@ impl From<ReqError> for Error {
 impl From<ValidationError> for Error {
     fn from(e: ValidationError) -> Error {
         Error::Validation(e)
+    }
+}
+
+impl From<Vec<ValidationError>> for Error {
+    fn from(e: Vec<ValidationError>) -> Error {
+        Error::ValidationList(e)
     }
 }

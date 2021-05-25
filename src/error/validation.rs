@@ -1,24 +1,81 @@
 use std::error::Error;
 use std::fmt;
 
-use crate::parse::MetricOp;
+use chrono::format::ParseError as TimestampParseError;
 
-pub type ValidationResult<T> = std::result::Result<T, Vec<ValidationError>>;
+use crate::schema::DataType;
+use crate::validate::SourceKind;
+
+pub type ValidationResult<T> = Result<T, ValidationError>;
+pub type ValidationListResult<T> = Result<T, Vec<ValidationError>>;
 
 #[derive(Debug)]
 pub enum ValidationError {
     SchemaNotFound {
         schema_id: i64,
     },
-    MetricSchemaFieldNotFound {
-        metric_op_name: String,
-        field_name: String,
+    SchemaNoRevisions {
         schema_id: i64,
     },
-    DrilldownSchemaFieldNotFound {
+    NoMetrics,
+    MetricFieldNotFound {
+        metric_name: String,
         field_name: String,
-        schema_id: i64,
+        source_kind: SourceKind,
     },
+    MetricFieldInvalidDataType {
+        metric_name: String,
+        field_name: String,
+        expected: Vec<DataType>,
+        got: DataType,
+    },
+    /// Used with metric ops that take a list of fields and need to have at
+    /// least 1 field.
+    MetricNoFields {
+        metric_name: String,
+    },
+    MetricOpNotImplemented {
+        metric_name: String,
+        op_name: String,
+    },
+    QuantileOutsideRange {
+        metric_name: String,
+        fraction: f32,
+    },
+    DrilldownFieldNotFound {
+        drilldown_name: String,
+        field_name: String,
+        source_kind: SourceKind,
+    },
+    DuplicateColumnName {
+        name: String,
+    },
+    FilterCombinatorField {
+        field_name: String,
+    },
+    FilterCombinatorSize,
+    FilterMissingField {
+        filter_kind: String,
+    },
+    FilterFieldNotFound {
+        filter_kind: String,
+        field_name: String,
+        source_kind: SourceKind,
+    },
+    FilterValueInvalidDataType {
+        filter_kind: String,
+        field_name: String,
+        expected: DataType,
+        source_kind: SourceKind,
+    },
+    FilterInvalidTimestampValue {
+        filter_kind: String,
+        field_name: String,
+        value: String,
+        err: TimestampParseError,
+        source_kind: SourceKind,
+    },
+    FilterInEmpty,
 }
 
 impl ValidationError {
@@ -26,22 +83,125 @@ impl ValidationError {
         ValidationError::SchemaNotFound { schema_id }
     }
 
-    pub fn metric_schema_field_not_found(
-        op: &MetricOp,
+    pub fn schema_no_revisions(schema_id: i64) -> ValidationError {
+        ValidationError::SchemaNoRevisions { schema_id }
+    }
+
+    pub fn metric_field_not_found(
+        metric_name: &str,
         field_name: &str,
-        schema_id: i64,
+        source_kind: SourceKind,
     ) -> ValidationError {
-        ValidationError::MetricSchemaFieldNotFound {
-            metric_op_name: op.name(),
-            field_name: field_name.to_string(),
-            schema_id,
+        ValidationError::MetricFieldNotFound {
+            metric_name: metric_name.to_owned(),
+            field_name: field_name.to_owned(),
+            source_kind,
         }
     }
 
-    pub fn drilldown_schema_field_not_found(field_name: &str, schema_id: i64) -> ValidationError {
-        ValidationError::DrilldownSchemaFieldNotFound {
-            field_name: field_name.to_string(),
-            schema_id,
+    pub fn metric_field_invalid_type(
+        metric_name: &str,
+        field_name: &str,
+        expected: Vec<DataType>,
+        got: DataType,
+    ) -> ValidationError {
+        ValidationError::MetricFieldInvalidDataType {
+            metric_name: metric_name.to_owned(),
+            field_name: field_name.to_owned(),
+            expected,
+            got,
+        }
+    }
+
+    pub fn metric_no_fields(metric_name: &str) -> ValidationError {
+        ValidationError::MetricNoFields {
+            metric_name: metric_name.to_owned(),
+        }
+    }
+
+    pub fn metric_op_not_implemented(metric_name: &str, op_name: &str) -> ValidationError {
+        ValidationError::MetricOpNotImplemented {
+            metric_name: metric_name.to_owned(),
+            op_name: op_name.to_owned(),
+        }
+    }
+
+    pub fn quantile_range(metric_name: &str, fraction: f32) -> ValidationError {
+        ValidationError::QuantileOutsideRange {
+            metric_name: metric_name.to_owned(),
+            fraction,
+        }
+    }
+
+    pub fn drilldown_field_not_found(
+        drilldown_name: &str,
+        field_name: &str,
+        source_kind: SourceKind,
+    ) -> ValidationError {
+        ValidationError::DrilldownFieldNotFound {
+            drilldown_name: drilldown_name.to_owned(),
+            field_name: field_name.to_owned(),
+            source_kind,
+        }
+    }
+
+    pub fn duplicate_column(name: &str) -> ValidationError {
+        ValidationError::DuplicateColumnName {
+            name: name.to_owned(),
+        }
+    }
+
+    pub fn filter_combinator_field(field_name: &str) -> ValidationError {
+        ValidationError::FilterCombinatorField {
+            field_name: field_name.to_owned(),
+        }
+    }
+
+    pub fn filter_missing_field(filter_kind: &str) -> ValidationError {
+        ValidationError::FilterMissingField {
+            filter_kind: filter_kind.to_owned(),
+        }
+    }
+
+    pub fn filter_field_not_found(
+        filter_kind: &str,
+        field_name: &str,
+        source_kind: SourceKind,
+    ) -> ValidationError {
+        ValidationError::FilterFieldNotFound {
+            filter_kind: filter_kind.to_owned(),
+            field_name: field_name.to_owned(),
+            source_kind,
+        }
+    }
+
+    pub fn filter_value_type(
+        filter_kind: &str,
+        field_name: &str,
+        expected: DataType,
+        source_kind: SourceKind,
+    ) -> ValidationError {
+        ValidationError::FilterValueInvalidDataType {
+            filter_kind: filter_kind.to_owned(),
+            field_name: field_name.to_owned(),
+            expected,
+            source_kind,
+        }
+    }
+
+    pub fn filter_invalid_timestamp(
+        filter_kind: &str,
+        field_name: &str,
+        value: &str,
+        err: TimestampParseError,
+        source_kind: SourceKind,
+    ) -> ValidationError {
+        ValidationError::FilterInvalidTimestampValue {
+            filter_kind: filter_kind.to_owned(),
+            field_name: field_name.to_owned(),
+            value: value.to_owned(),
+            err,
+            source_kind,
         }
     }
 }
@@ -52,23 +212,138 @@ impl fmt::Display for ValidationError {
 
         match self {
             SchemaNotFound { schema_id } => write!(f, "Schema with id {} not found", schema_id),
-            MetricSchemaFieldNotFound {
-                metric_op_name,
+            SchemaNoRevisions { schema_id } => {
+                write!(f, "Schema with id {} has no revisions", schema_id)
+            }
+
+            NoMetrics => write!(f, "Query must contain at least 1 metric"),
+            MetricFieldNotFound {
+                metric_name,
                 field_name,
-                schema_id,
+                source_kind,
             } => write!(
                 f,
-                "{} metric field \"{}\" not found in schema {}",
-                metric_op_name, field_name, schema_id
+                r#""{}" metric field "{}" not found in {}"#,
+                metric_name, field_name, source_kind
             ),
-            DrilldownSchemaFieldNotFound {
+            MetricFieldInvalidDataType {
+                metric_name,
                 field_name,
-                schema_id,
+                expected,
+                got,
+            } => {
+                write!(
+                    f,
+                    r#""{}" metric field "{}" is type {}; must be "#,
+                    metric_name, field_name, got
+                )?;
+
+                // add the list of expected data types in the form:
+                // number, bool or timestamp
+
+                // add first data type without a comma
+                if let Some(dt) = expected.get(0) {
+                    write!(f, "{}", dt)?;
+                }
+
+                // add all expected types except last separated by comma
+                if let Some(dts) = expected.get(1..expected.len() - 1) {
+                    for dt in dts {
+                        write!(f, ", {}", dt)?;
+                    }
+                }
+
+                // add "or <last type>"
+                if expected.len() > 1 {
+                    if let Some(dt) = expected.last() {
+                        write!(f, " or {}", dt)?;
+                    }
+                }
+
+                Ok(())
+            }
+            MetricNoFields { metric_name } => {
+                write!(f, r#""{}" metric must have at least 1 field"#, metric_name)
+            }
+
+            MetricOpNotImplemented {
+                metric_name,
+                op_name,
             } => write!(
                 f,
-                "Drilldown field \"{}\" not found in schema {}",
-                field_name, schema_id
+                r#""{}" metric operation "{}" is not yet supported"#,
+                metric_name, op_name
             ),
+
+            QuantileOutsideRange {
+                metric_name,
+                fraction,
+            } => write!(
+                f,
+                r#""{}" quantile metric fraction must be between 0 and 1, inclusive; got {}"#,
+                metric_name, fraction
+            ),
+            DrilldownFieldNotFound {
+                drilldown_name,
+                field_name,
+                source_kind,
+            } => write!(
+                f,
+                r#""{}" drilldown field "{}" not found in {}"#,
+                drilldown_name, field_name, source_kind
+            ),
+            DuplicateColumnName { name } => write!(
+                f,
+                r#"Metric and drilldown names must be unique. "{}" used more than once"#,
+                name
+            ),
+
+            FilterCombinatorField { field_name } => write!(
+                f,
+                r#"Filter combinators "and"/"or" cannot have fields. Found field "{}""#,
+                field_name
+            ),
+
+            FilterCombinatorSize => write!(
+                f,
+                r#"Filter combinators "and"/"or" must contain at least 2 filters"#
+            ),
+
+            FilterMissingField { filter_kind } => {
+                write!(f, r#""{}" filters must have a field"#, filter_kind)
+            }
+
+            FilterFieldNotFound {
+                filter_kind,
+                field_name,
+                source_kind,
+            } => write!(
+                f,
+                r#""{}" filter field "{}" not found in {}"#,
+                filter_kind, field_name, source_kind
+            ),
+            FilterValueInvalidDataType {
+                filter_kind,
+                field_name,
+                expected,
+                source_kind,
+            } => write!(
+                f,
+                r#""{}" filter applied to "{}" field from {} has value with unexpected data type. Expected: {}"#,
+                filter_kind, field_name, source_kind, expected
+            ),
+            FilterInvalidTimestampValue {
+                filter_kind,
+                field_name,
+                value,
+                err,
+                source_kind,
+            } => write!(
+                f,
+                r#""{}" filter applied to "{}" field from {} has an invalid timestamp value: {}. Reason: {}"#,
+                filter_kind, field_name, source_kind, value, err
+            ),
+            FilterInEmpty => write!(f, r#""in" filter must have at least 1 value"#),
         }
     }
 }
