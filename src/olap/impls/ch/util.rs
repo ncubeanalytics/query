@@ -50,7 +50,8 @@ impl ClickhouseQuery {
 
         let source_name = last_cte_name.unwrap_or_else(|| schema.table_name());
 
-        ch_query.add_query(query, source_name);
+        // column order is relevant
+        ch_query.add_query(query, source_name, true);
 
         ch_query.sql.push_str("\nFORMAT ");
         ch_query.sql.push_str(FORMAT);
@@ -109,18 +110,19 @@ impl ClickhouseQuery {
 
         self.sql.push_str(" AS (\n");
 
-        self.add_query(query, source_name);
+        // CTEs don't need columns to be ordered
+        self.add_query(query, source_name, false);
 
         self.sql.push_str("\n)");
 
         subquery_name
     }
 
-    fn add_query(&mut self, query: &Query, source_name: String) {
+    fn add_query(&mut self, query: &Query, source_name: String, with_column_order: bool) {
         self.sql.push_str("SELECT ");
 
         // select items
-        self.add_columns(query);
+        self.add_columns(query, with_column_order);
 
         // insert schema table name
         self.add_from(source_name);
@@ -138,12 +140,17 @@ impl ClickhouseQuery {
         self.add_limit(query.limit);
     }
 
-    /// Add the metrics and drilldowns in the given order.
-    /// Any items that are not part of query `columns` will be appended to the
-    /// list, drilldown first, metrics second.
-    fn add_columns(&mut self, query: &Query) {
-        // if column order not provided, just add drilldown, then metrics
-        if query.columns.is_empty() {
+    /// Add the metrics and drilldowns to the query.
+    ///
+    /// If `query.columns` is empty or `with_order` is false, columns will
+    /// be built by adding drilldown and then metrics.
+    ///
+    /// When order is considered, any items that are not part of query `columns`
+    /// will be appended to the list, drilldown first, metrics second.
+    fn add_columns(&mut self, query: &Query, with_order: bool) {
+        // if column order not provided or ignored, just add drilldown, then
+        // metrics
+        if query.columns.is_empty() || !with_order {
             self.add_drilldown_list_select(&query.drilldown);
             self.add_metrics(&query.metrics);
 
