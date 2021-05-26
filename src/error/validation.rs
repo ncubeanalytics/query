@@ -47,6 +47,7 @@ pub enum ValidationError {
         field_name: String,
         source_kind: SourceKind,
     },
+    /// Used for metrics and drilldown.
     DuplicateColumnName {
         name: String,
     },
@@ -76,6 +77,13 @@ pub enum ValidationError {
         source_kind: SourceKind,
     },
     FilterInEmpty,
+    ColumnNotFound {
+        name: String,
+    },
+    /// Used for column names in `query.columns`.
+    DuplicateOrderedColumn {
+        name: String,
+    },
 }
 
 impl ValidationError {
@@ -202,6 +210,18 @@ impl ValidationError {
             value: value.to_owned(),
             err,
             source_kind,
+        }
+    }
+
+    pub fn column_not_found(name: &str) -> ValidationError {
+        ValidationError::ColumnNotFound {
+            name: name.to_owned(),
+        }
+    }
+
+    pub fn duplicate_ordered_column(name: &str) -> ValidationError {
+        ValidationError::DuplicateOrderedColumn {
+            name: name.to_owned(),
         }
     }
 }
@@ -344,6 +364,14 @@ impl fmt::Display for ValidationError {
                 filter_kind, field_name, source_kind, value, err
             ),
             FilterInEmpty => write!(f, r#""in" filter must have at least 1 value"#),
+            ColumnNotFound { name } => write!(
+                f,
+                r#"Ordered column "{}" not found in query drilldown or metrics"#,
+                name
+            ),
+            DuplicateOrderedColumn { name } => {
+                write!(f, r#""{}" mentioned more than once in column order"#, name)
+            }
         }
     }
 }
