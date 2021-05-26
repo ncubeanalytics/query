@@ -92,7 +92,7 @@ impl Filter {
 }
 
 impl FilterKind {
-    fn as_str(&self) -> &str {
+    pub fn as_str(&self) -> &str {
         use FilterKind::*;
 
         match self {
@@ -160,7 +160,7 @@ impl MetricOp {
     }
 
     /// Return a metric opertaion's type as a string.
-    pub fn name(&self) -> String {
+    pub fn name(&self) -> &str {
         use MetricOp::*;
 
         match self {
@@ -175,7 +175,6 @@ impl MetricOp {
             ArrayAgg { .. } => "array_agg",
             StringAgg { .. } => "string_agg",
         }
-        .to_string()
     }
 }
 

@@ -66,9 +66,8 @@ const MIN_COMBINATOR_FILTERS: usize = 2;
 // * sort fields exist
 // * quantile metric fraction must be in [0, 1]
 // * select item names are unique
-// * validate that all filter values are either bool, number or string
 // * validate that filters applied to timestamp fields are valid timestamps?
-// * totals can be only be true in the main query and not in subqueries
+// * totals can only be true in the main query and not in subqueries
 // * all column names in `columns` must exist, either as drilldown or metrics
 // * columns list should not have duplicates
 

@@ -84,7 +84,7 @@ struct RevisionRaw {
 #[serde(from = "RevisionRaw")]
 pub struct Revision {
     pub(crate) revision: u32,
-    fields: HashMap<String, Field>,
+    pub(crate) fields: HashMap<String, Field>,
 }
 
 impl Revision {
