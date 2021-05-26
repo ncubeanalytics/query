@@ -36,7 +36,7 @@
 //! * must be > 0
 
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 
 use chrono::DateTime;
@@ -169,17 +169,75 @@ fn validate_with_source(query: &Query) -> ValidationListResult<()> {
 }
 
 /// Validate drilldown and metrics.
-fn validate_columns(query: &Query, schema: &Schema, errors: &mut Vec<ValidationError>) {
-    // all drilldowns and metrics must have unique names
-    // all names in `columns` must be defined as drilldown or metrics
-    // names in `columns` must not repeat
+/// If `with_order` is true also validates `query.columns`.
+fn validate_columns<'q>(
+    query: &'q Query,
+    available: &AvailableFields<'q>,
+    with_order: bool,
+) -> (AvailableFields<'q>, Vec<ValidationError>) {
+    // rules:
+    // * metrics and drilldowns, combined, must have unique names
+    // * all names in `query.columns` must be defined as metrics or drilldown
+    // * `query.columns` must have no duplicates
+
+    let (mut exposed, mut errs) = validate_metrics(query, available);
+
+    // because drilldown validation is simple and it's easier to add exposed
+    // drilldown fields directly, we validate drilldown here instead of a
+    // separate fn
+
+    // drilldown rules:
+    // * fields must exist in source (subquery/schema)
+    for drilldown in query.drilldown.iter() {
+        let drilldown_name = drilldown.final_name();
+
+        if let Some(data_type) = available.fields.get(drilldown.field.as_str()) {
+            // if insert returns some, it means another column with the same
+            // name was already present
+            if exposed
+                .fields
+                // drilldown data types are the same as their fields
+                .insert(drilldown_name.clone(), *data_type)
+                .is_some()
+            {
+                errs.push(ValidationError::duplicate_column(drilldown_name.as_ref()))
+            }
+        } else {
+            errs.push(ValidationError::drilldown_field_not_found(
+                &drilldown_name,
+                &drilldown.field,
+                available.source_kind,
+            ));
+        }
+    }
+
+    if with_order {
+        let mut columns = HashSet::with_capacity(query.columns.len());
+
+        for column in query.columns.iter() {
+            // must be a metric or drilldown
+            if !exposed.fields.contains_key(column.as_str()) {
+                errs.push(ValidationError::column_not_found(column));
+                continue;
+            }
+
+            // must be unique in the `query.columns` list
+            // insert returns false when item already exists in set
+            if !columns.insert(column) {
+                errs.push(ValidationError::duplicate_ordered_column(column));
+            }
+        }
+    }
+
+    (exposed, errs)
 }
 
-/// Returns the list of available metric fields that this (sub)query exposes.
+/// Returns the list of available metric fields that this (sub)query exposes and
+/// the found validation errors.
 fn validate_metrics<'q>(
     query: &'q Query,
     available: &AvailableFields<'q>,
-) -> ValidationListResult<AvailableFields<'q>> {
+) -> (AvailableFields<'q>, Vec<ValidationError>) {
     // rules:
     // * query must have at least 1 metric
     // * all metric fields must exist in source (available_fields)
@@ -188,13 +246,17 @@ fn validate_metrics<'q>(
     // * quantile fraction must be between 0 and 1
     // * filters must be valid, just like the query filters
 
+    // preallocate for drilldown fields as well
+    let mut exposed = AvailableFields {
+        fields: HashMap::with_capacity(query.metrics.len() + query.drilldown.len()),
+        source_kind: SourceKind::Subquery,
+    };
+
     // must have at least 1 metric
     if query.metrics.is_empty() {
-        return Err(vec![ValidationError::NoMetrics]);
+        return (exposed, vec![ValidationError::NoMetrics]);
     }
 
-    // preallocate for drilldown fields as well
-    let mut exposed_fields = HashMap::with_capacity(query.metrics.len() + query.drilldown.len());
     let mut errs = Vec::with_capacity(DEF_ERR_CAP);
 
     for metric in query.metrics.iter() {
@@ -267,13 +329,12 @@ fn validate_metrics<'q>(
         };
 
         // metric filters must be valid
-        if let Err(mut filter_errs) = validate_filters(&metric.filters, available) {
-            errs.append(&mut filter_errs);
-        }
+        errs.append(&mut validate_filters(&metric.filters, available));
 
         // if insert returns Some it means that the key was already present,
         // which means that 2 metrics have the same name
-        if exposed_fields
+        if exposed
+            .fields
             .insert(metric_name.clone(), return_data_type)
             .is_some()
         {
@@ -281,14 +342,7 @@ fn validate_metrics<'q>(
         }
     }
 
-    if errs.is_empty() {
-        Ok(AvailableFields {
-            fields: exposed_fields,
-            source_kind: SourceKind::Subquery,
-        })
-    } else {
-        Err(errs)
-    }
+    (exposed, errs)
 }
 
 /// Validate a number metric field.
@@ -319,12 +373,7 @@ fn validate_number_field_metric(
     }
 }
 
-fn validate_drilldown(query: &Query, schema: &Schema, errors: &mut Vec<ValidationError>) {}
-
-fn validate_filters(
-    filters: &[Filter],
-    available: &AvailableFields<'_>,
-) -> ValidationListResult<()> {
+fn validate_filters(filters: &[Filter], available: &AvailableFields<'_>) -> Vec<ValidationError> {
     // rules:
     // * combinator filters (AND/OR) must not have a field
     // * combinator filters must contain at least 2 filters
@@ -335,7 +384,7 @@ fn validate_filters(
     // * filters applied to timestamp fields must be valid timestamps
     // * filter number values may also be sent as strings
     if filters.is_empty() {
-        return Ok(());
+        return Vec::new();
     }
 
     let mut errs = Vec::with_capacity(DEF_ERR_CAP);
@@ -354,9 +403,7 @@ fn validate_filters(
                 }
 
                 // subfilters must be valid as well
-                if let Err(mut subfilter_errs) = validate_filters(&subfilters, available) {
-                    errs.append(&mut subfilter_errs);
-                }
+                errs.append(&mut validate_filters(&subfilters, available));
             }
 
             FilterKind::Equal(value)
@@ -413,11 +460,7 @@ fn validate_filters(
         }
     }
 
-    if errs.is_empty() {
-        Ok(())
-    } else {
-        Err(errs)
-    }
+    errs
 }
 
 /// Validates that the filter has a field and it is available.
