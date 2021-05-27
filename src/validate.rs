@@ -95,6 +95,25 @@ impl fmt::Display for SourceKind {
     }
 }
 
+impl<'s> From<&'s Schema> for AvailableFields<'s> {
+    fn from(schema: &'s Schema) -> AvailableFields<'s> {
+        let fields = match schema.latest_rev() {
+            Some(rev) => rev
+                .fields
+                .iter()
+                .map(|(name, field)| (Cow::Borrowed(name.as_str()), field.data_type))
+                .collect(),
+
+            None => HashMap::new(),
+        };
+
+        AvailableFields {
+            fields,
+            source_kind: SourceKind::Schema { id: schema.id },
+        }
+    }
+}
+
 pub fn validate(query: &Query, schema: &Schema) -> ValidationListResult<()> {
     // make a list of all the queries involved by going through all the
     // nested ones (sources);
@@ -113,60 +132,72 @@ pub fn validate(query: &Query, schema: &Schema) -> ValidationListResult<()> {
         q = source;
     }
 
-    // validate the innermost query against the schema
-    if let Some(query) = queries.pop() {
-        validate_with_schema(query, schema)?;
-    }
+    if let Some((main_query, subqueries)) = queries.split_first() {
+        // innermost query is validated against schema
+        let mut available = schema.into();
 
-    // validate all the other queries against their sources
-    while let Some(query) = queries.pop() {
-        validate_with_source(query)?;
+        // validate subqueries starting with innermost (last)
+        let subqueries = subqueries.iter().rev();
+
+        // if any subquery validation returns errors, it doesn't make sense to
+        // validate the parent queries, so return the errors immediately
+        for subquery in subqueries {
+            available = validate_subquery(subquery, &available)?;
+        }
+
+        // validate main query
+        validate_query(main_query, &available, true)?;
     }
 
     Ok(())
 }
 
-/// Validates a query starting from a schema.
-/// If the schema's latest revision is not found, will return `Ok(())`.
-fn validate_with_schema(query: &Query, schema: &Schema) -> ValidationListResult<()> {
-    //let mut errors = Vec::with_capacity(DEF_ERR_CAP);
+/// Validates a subquery.
+///
+/// Besides common validation, subqueries cannot have "totals".
+fn validate_subquery<'q>(
+    subquery: &'q Query,
+    available: &AvailableFields<'q>,
+) -> ValidationListResult<AvailableFields<'q>> {
+    let totals_err = if subquery.totals {
+        Some(ValidationError::SubqueryTotals)
+    } else {
+        None
+    };
 
-    // get the latest schema revision
-    // TODO: handle multiple schema revisions
-    //if let Some(revision) = schema.latest_rev() {
-    // metric fields must exist
-    //for metric in query.metrics.iter() {
-    //for field in metric.op.fields() {
-    //if !revision.has_field(field) {
-    //errors.push(ValidationError::metric_schema_field_not_found(
-    //metric, field, schema.id,
-    //))
-    //}
-    //}
-    //}
+    let validation = validate_query(subquery, available, false);
 
-    //// drilldown fields must exist
-    //for drilldown in query.drilldown.iter() {
-    //if !revision.has_field(&drilldown.field) {
-    //errors.push(ValidationError::drilldown_schema_field_not_found(
-    //drilldown, schema.id,
-    //))
-    //}
-    //}
-    //}
-
-    //if errors.is_empty() {
-    //Ok(())
-    //} else {
-    //Err(errors)
-    //}
-
-    unimplemented!()
+    match (validation, totals_err) {
+        (v, None) => v,
+        (Ok(_), Some(e)) => Err(vec![e]),
+        (Err(mut errs), Some(e)) => {
+            errs.push(e);
+            Err(errs)
+        }
+    }
 }
 
-/// Validates a query against its source (subquery).
-fn validate_with_source(query: &Query) -> ValidationListResult<()> {
-    Ok(())
+/// Common validation for queries (main and subqueries).
+fn validate_query<'q>(
+    query: &'q Query,
+    available: &AvailableFields<'q>,
+    with_column_order: bool,
+) -> ValidationListResult<AvailableFields<'q>> {
+    let (exposed, mut errs) = validate_columns(query, available, with_column_order);
+
+    errs.append(&mut validate_filters(&query.filters, available));
+
+    errs.append(&mut validate_sort(&query.sort, &exposed));
+
+    if query.limit == Some(0) {
+        errs.push(ValidationError::ZeroLimit);
+    }
+
+    if errs.is_empty() {
+        Ok(exposed)
+    } else {
+        Err(errs)
+    }
 }
 
 /// Validate drilldown and metrics.
