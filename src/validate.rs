@@ -4,6 +4,7 @@
 //! * must have unique names
 //! * all names in `query.columns` must be defined as metrics or drilldown
 //! * `query.columns` must have no duplicates
+//! * column order is only considered in the top level query
 //!
 //! metrics:
 //! * query must have at least 1 metric
