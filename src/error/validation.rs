@@ -84,6 +84,14 @@ pub enum ValidationError {
     DuplicateOrderedColumn {
         name: String,
     },
+    SortFieldNotFound {
+        name: String,
+    },
+    DuplicateSortField {
+        name: String,
+    },
+    SubqueryTotals,
+    ZeroLimit,
 }
 
 impl ValidationError {
@@ -221,6 +229,18 @@ impl ValidationError {
 
     pub fn duplicate_ordered_column(name: &str) -> ValidationError {
         ValidationError::DuplicateOrderedColumn {
+            name: name.to_owned(),
+        }
+    }
+
+    pub fn sort_not_found(name: &str) -> ValidationError {
+        ValidationError::SortFieldNotFound {
+            name: name.to_owned(),
+        }
+    }
+
+    pub fn duplicate_sort(name: &str) -> ValidationError {
+        ValidationError::DuplicateSortField {
             name: name.to_owned(),
         }
     }
@@ -372,6 +392,21 @@ impl fmt::Display for ValidationError {
             DuplicateOrderedColumn { name } => {
                 write!(f, r#""{}" mentioned more than once in column order"#, name)
             }
+            SortFieldNotFound { name } => {
+                write!(
+                    f,
+                    r#"Sort field "{}" not found in query columns (metrics/drilldown)"#,
+                    name
+                )
+            }
+            DuplicateSortField { name } => {
+                write!(f, r#"Field "{}" found more than once in sort list"#, name)
+            }
+            SubqueryTotals => write!(
+                f,
+                r#"Totals can only be used in the main query (not "source" subqueries)"#
+            ),
+            ZeroLimit => write!(f, "Limit must be greater than 0"),
         }
     }
 }
