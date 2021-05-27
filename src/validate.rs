@@ -75,6 +75,7 @@ const MIN_COMBINATOR_FILTERS: usize = 2;
 /// A list of field names and their data types available for a query to use.
 /// Can either be built from a schema or a combination of metrics and drilldowns
 /// of a subquery.
+#[derive(Debug)]
 pub struct AvailableFields<'f> {
     fields: HashMap<Cow<'f, str>, DataType>,
     source_kind: SourceKind,
