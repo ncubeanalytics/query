@@ -44,7 +44,7 @@ use chrono::DateTime;
 use serde_json::Value;
 
 use crate::error::{ValidationError, ValidationListResult, ValidationResult};
-use crate::parse::{Drilldown, Filter, FilterKind, MetricOp, Query};
+use crate::parse::{Filter, FilterKind, MetricOp, Query, Sort};
 use crate::schema::{DataType, Schema};
 
 /// Default query nested sources capacity.
@@ -536,4 +536,26 @@ fn validate_filter_value(
     }
 
     None
+}
+
+/// Validates the query sort list.
+/// `exposed` is the list of available fields of the current query.
+fn validate_sort(sort_list: &[Sort], exposed: &AvailableFields<'_>) -> Vec<ValidationError> {
+    let mut errs = Vec::with_capacity(DEF_ERR_CAP);
+    let mut fields = HashSet::with_capacity(sort_list.len());
+
+    for sort in sort_list.iter() {
+        // all sort fields must be part of the current query
+        if !exposed.fields.contains_key(sort.field.as_str()) {
+            errs.push(ValidationError::sort_not_found(&sort.field));
+            continue;
+        }
+
+        // fields must not repeat in sort list
+        if !fields.insert(&sort.field) {
+            errs.push(ValidationError::duplicate_sort(&sort.field));
+        }
+    }
+
+    errs
 }
