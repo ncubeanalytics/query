@@ -810,7 +810,11 @@ mod test {
                         },
                         Filter {
                             field: Some("or_with_field".to_string()),
-                            kind: FilterKind::Or(vec![]),
+                            kind: FilterKind::Or(vec![Filter {
+                                field: Some("number_field".to_string()),
+                                kind: FilterKind::Equal(1.into()),
+                                negate: false,
+                            }]),
                             negate: true,
                         },
                         Filter {
@@ -867,6 +871,11 @@ mod test {
                             field: Some("number_field".to_string()),
                             kind: FilterKind::Lte(true.into()),
                             negate: false,
+                        },
+                        Filter {
+                            field: Some("number_field".to_string()),
+                            kind: FilterKind::Gte("2000a".into()),
+                            negate: true,
                         },
                         Filter {
                             field: Some("timestamp_field".to_string()),
@@ -1002,6 +1011,12 @@ mod test {
                     ),
                     ValidationError::filter_value_type(
                         "lte",
+                        "number_field",
+                        DataType::Number,
+                        source_kind,
+                    ),
+                    ValidationError::filter_value_type(
+                        "gte",
                         "number_field",
                         DataType::Number,
                         source_kind,
