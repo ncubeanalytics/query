@@ -845,6 +845,8 @@ mod test {
 
     use std::iter::FromIterator;
 
+    use crate::test_util::*;
+
     #[test]
     fn test_metrics_clickhouse_query() {
         let cases = [
@@ -2660,101 +2662,6 @@ mod test {
 
             assert_eq!(&ch_query.sql, sql);
             assert_eq!(&ch_query.params, params);
-        }
-    }
-
-    /// Just return a schema with id 1.
-    fn schema_1() -> Schema {
-        Schema {
-            id: 1,
-            tenant_id: 1,
-            revisions: HashMap::new(),
-            latest_revision: 0,
-        }
-    }
-
-    impl Drilldown {
-        fn with_field(field: &str) -> Drilldown {
-            Drilldown {
-                name: None,
-                field: field.to_string(),
-            }
-        }
-    }
-
-    impl Query {
-        fn with_metrics(metrics: Vec<Metric>) -> Query {
-            Query {
-                metrics,
-                drilldown: Vec::new(),
-                filters: Vec::new(),
-                source: None,
-                sort: Vec::new(),
-                columns: Vec::new(),
-                limit: None,
-                totals: false,
-            }
-        }
-
-        fn with_metric_ops(metric_ops: Vec<MetricOp>) -> Query {
-            let metrics = metric_ops.into_iter().map(Metric::with_op).collect();
-
-            Query::with_metrics(metrics)
-        }
-
-        fn with_drilldown(metric_ops: Vec<MetricOp>, drilldown: Vec<Drilldown>) -> Query {
-            Query {
-                drilldown,
-                ..Query::with_metric_ops(metric_ops)
-            }
-        }
-
-        fn with_filters(metric_ops: Vec<MetricOp>, filters: Vec<Filter>) -> Query {
-            Query {
-                filters,
-                ..Query::with_metric_ops(metric_ops)
-            }
-        }
-
-        fn with_sort(metric_ops: Vec<MetricOp>, sort: Vec<Sort>) -> Query {
-            Query {
-                sort,
-                ..Query::with_metric_ops(metric_ops)
-            }
-        }
-
-        fn with_limit(metric_ops: Vec<MetricOp>, limit: u32) -> Query {
-            Query {
-                limit: Some(limit),
-                ..Query::with_metric_ops(metric_ops)
-            }
-        }
-
-        fn with_source(metric_ops: Vec<MetricOp>, source: Query) -> Query {
-            Query {
-                source: Some(Box::new(source)),
-                ..Query::with_metric_ops(metric_ops)
-            }
-        }
-
-        fn with_totals(metric_ops: Vec<MetricOp>, drilldown: Vec<Drilldown>) -> Query {
-            Query {
-                drilldown,
-                totals: true,
-                ..Query::with_metric_ops(metric_ops)
-            }
-        }
-
-        fn with_columns(
-            metrics: Vec<Metric>,
-            drilldown: Vec<Drilldown>,
-            columns: Vec<String>,
-        ) -> Query {
-            Query {
-                columns,
-                drilldown,
-                ..Query::with_metrics(metrics)
-            }
         }
     }
 }
