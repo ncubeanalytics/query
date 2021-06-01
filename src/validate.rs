@@ -296,7 +296,7 @@ fn validate_metrics<'q>(
         let metric_name = metric.final_name();
 
         let return_data_type = match &metric.op {
-            MetricOp::Sum { fields } | MetricOp::CountDistinct { fields } => {
+            MetricOp::Sum { fields } => {
                 if fields.is_empty() {
                     errs.push(ValidationError::metric_no_fields(metric_name.as_ref()));
                     continue;
@@ -304,6 +304,14 @@ fn validate_metrics<'q>(
 
                 for field in fields.iter() {
                     errs.extend(validate_number_field_metric(available, &metric_name, field));
+                }
+
+                DataType::Number
+            }
+
+            MetricOp::CountDistinct { fields } => {
+                if fields.is_empty() {
+                    errs.push(ValidationError::metric_no_fields(metric_name.as_ref()));
                 }
 
                 DataType::Number
