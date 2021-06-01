@@ -87,12 +87,6 @@ pub struct Revision {
     pub(crate) fields: HashMap<String, Field>,
 }
 
-impl Revision {
-    pub fn has_field(&self, field_name: &str) -> bool {
-        self.fields.contains_key(field_name)
-    }
-}
-
 impl From<RevisionRaw> for Revision {
     fn from(rr: RevisionRaw) -> Revision {
         let mut fields = HashMap::with_capacity(rr.fields.len());
