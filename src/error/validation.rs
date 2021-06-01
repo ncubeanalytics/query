@@ -9,7 +9,7 @@ use crate::validate::SourceKind;
 pub type ValidationResult<T> = Result<T, ValidationError>;
 pub type ValidationListResult<T> = Result<T, Vec<ValidationError>>;
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum ValidationError {
     SchemaNotFound {
         schema_id: i64,
