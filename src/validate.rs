@@ -427,12 +427,17 @@ fn validate_filters(filters: &[Filter], available: &AvailableFields<'_>) -> Vec<
             FilterKind::And(subfilters) | FilterKind::Or(subfilters) => {
                 // must not have a field
                 if let Some(field) = &filter.field {
-                    errs.push(ValidationError::filter_combinator_field(&field));
+                    errs.push(ValidationError::filter_combinator_field(
+                        filter.kind.as_str(),
+                        &field,
+                    ));
                 }
 
                 // must have the minimum amount of subfilters
                 if subfilters.len() < MIN_COMBINATOR_FILTERS {
-                    errs.push(ValidationError::FilterCombinatorSize);
+                    errs.push(ValidationError::filter_combinator_size(
+                        filter.kind.as_str(),
+                    ));
                 }
 
                 // subfilters must be valid as well

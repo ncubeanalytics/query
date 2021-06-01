@@ -52,9 +52,12 @@ pub enum ValidationError {
         name: String,
     },
     FilterCombinatorField {
+        filter_kind: String,
         field_name: String,
     },
-    FilterCombinatorSize,
+    FilterCombinatorSize {
+        filter_kind: String,
+    },
     FilterMissingField {
         filter_kind: String,
     },
@@ -167,9 +170,16 @@ impl ValidationError {
         }
     }
 
-    pub fn filter_combinator_field(field_name: &str) -> ValidationError {
+    pub fn filter_combinator_field(filter_kind: &str, field_name: &str) -> ValidationError {
         ValidationError::FilterCombinatorField {
+            filter_kind: filter_kind.to_owned(),
             field_name: field_name.to_owned(),
+        }
+    }
+
+    pub fn filter_combinator_size(filter_kind: &str) -> ValidationError {
+        ValidationError::FilterCombinatorSize {
+            filter_kind: filter_kind.to_owned(),
         }
     }
 
@@ -338,15 +348,19 @@ impl fmt::Display for ValidationError {
                 name
             ),
 
-            FilterCombinatorField { field_name } => write!(
+            FilterCombinatorField {
+                filter_kind,
+                field_name,
+            } => write!(
                 f,
-                r#"Filter combinators "and"/"or" cannot have fields. Found field "{}""#,
-                field_name
+                r#"Filter combinator "{}" cannot have fields. Found field "{}""#,
+                filter_kind, field_name
             ),
 
-            FilterCombinatorSize => write!(
+            FilterCombinatorSize { filter_kind } => write!(
                 f,
-                r#"Filter combinators "and"/"or" must contain at least 2 filters"#
+                r#"Filter combinator "{}" must contain at least 2 filters"#,
+                filter_kind
             ),
 
             FilterMissingField { filter_kind } => {
