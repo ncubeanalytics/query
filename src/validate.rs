@@ -1088,4 +1088,329 @@ mod test {
             .cloned()
             .collect()
     }
+
+    #[test]
+    fn test_valid_query() {
+        let cases = [
+            // minimal nested query
+            (
+                Query {
+                    source: Some(Box::new(Query::with_metric_ops(vec![MetricOp::RowCount]))),
+                    metrics: vec![Metric {
+                        name: None,
+                        op: MetricOp::RowCount,
+                        filters: vec![],
+                    }],
+                    drilldown: vec![],
+                    filters: vec![],
+                    columns: vec![],
+                    sort: vec![],
+                    limit: None,
+                    totals: false,
+                },
+                schema_1(),
+            ),
+            // the opposite of the invalid query with all errors
+            (
+                Query {
+                    metrics: vec![
+                        Metric {
+                            name: Some("valid_sum_type".to_string()),
+                            op: MetricOp::Sum {
+                                fields: vec![
+                                    "number_field".to_string(),
+                                    "number_field_2".to_string(),
+                                ],
+                            },
+                            filters: vec![],
+                        },
+                        Metric {
+                            name: Some("valid_avg_type".to_string()),
+                            op: MetricOp::Avg {
+                                field: "number_field".to_string(),
+                            },
+                            filters: vec![],
+                        },
+                        Metric {
+                            name: Some("valid_quantile_number_type".to_string()),
+                            op: MetricOp::Quantile {
+                                field: "number_field".to_string(),
+                                fraction: 0.0,
+                            },
+                            filters: vec![],
+                        },
+                        Metric {
+                            name: Some("valid_quantile_timestamp_type".to_string()),
+                            op: MetricOp::Quantile {
+                                field: "timestamp_field".to_string(),
+                                fraction: 1.0,
+                            },
+                            filters: vec![],
+                        },
+                        Metric {
+                            name: Some("with_valid_filters".to_string()),
+                            op: MetricOp::RowCount,
+                            filters: vec![
+                                Filter {
+                                    field: Some("text_field".to_string()),
+                                    kind: FilterKind::Equal("text_value".into()),
+                                    negate: false,
+                                },
+                                Filter {
+                                    field: Some("number_field".to_string()),
+                                    kind: FilterKind::Lt(3.into()),
+                                    negate: true,
+                                },
+                            ],
+                        },
+                    ],
+                    drilldown: vec![Drilldown {
+                        name: Some("test_drilldown".to_string()),
+                        field: "number_field_2".to_string(),
+                    }],
+                    filters: vec![
+                        Filter {
+                            field: None,
+                            kind: FilterKind::And(vec![
+                                Filter {
+                                    field: Some("number_field".to_string()),
+                                    kind: FilterKind::Equal(2.into()),
+                                    negate: false,
+                                },
+                                Filter {
+                                    field: Some("text_field".to_string()),
+                                    kind: FilterKind::Equal("value".into()),
+                                    negate: true,
+                                },
+                            ]),
+                            negate: true,
+                        },
+                        Filter {
+                            field: None,
+                            kind: FilterKind::Or(vec![
+                                Filter {
+                                    field: Some("bool_field".to_string()),
+                                    kind: FilterKind::Equal(true.into()),
+                                    negate: false,
+                                },
+                                Filter {
+                                    field: Some("timestamp_field".to_string()),
+                                    kind: FilterKind::Lt("2021-12-02T00:00:00.000Z".into()),
+                                    negate: true,
+                                },
+                                Filter {
+                                    field: Some("number_field".to_string()),
+                                    kind: FilterKind::Gte(30.into()),
+                                    negate: false,
+                                },
+                            ]),
+                            negate: false,
+                        },
+                        Filter {
+                            field: Some("text_field".to_string()),
+                            kind: FilterKind::Equal(Value::Null),
+                            negate: false,
+                        },
+                        Filter {
+                            field: Some("bool_field".to_string()),
+                            kind: FilterKind::Equal(Value::Null),
+                            negate: false,
+                        },
+                        Filter {
+                            field: Some("number_field".to_string()),
+                            kind: FilterKind::Equal(Value::Null),
+                            negate: false,
+                        },
+                        Filter {
+                            field: Some("timestamp_field".to_string()),
+                            kind: FilterKind::Equal(Value::Null),
+                            negate: false,
+                        },
+                        Filter {
+                            field: Some("text_field".to_string()),
+                            kind: FilterKind::Gte("value".into()),
+                            negate: false,
+                        },
+                        Filter {
+                            field: Some("bool_field".to_string()),
+                            kind: FilterKind::Lte(true.into()),
+                            negate: false,
+                        },
+                        Filter {
+                            field: Some("number_field".to_string()),
+                            kind: FilterKind::Equal(1.into()),
+                            negate: false,
+                        },
+                        Filter {
+                            field: Some("number_field".to_string()),
+                            kind: FilterKind::Lt("23412.324".into()),
+                            negate: true,
+                        },
+                        Filter {
+                            field: Some("timestamp_field".to_string()),
+                            kind: FilterKind::Gte("2020-02-20T20:20:20.202Z".into()),
+                            negate: false,
+                        },
+                    ],
+                    columns: vec![
+                        "valid_avg_type".to_string(),
+                        "test_drilldown".to_string(),
+                        "valid_quantile_number_type".to_string(),
+                    ],
+                    sort: vec![
+                        Sort {
+                            field: "test_drilldown".to_string(),
+                            direction: Direction::Desc,
+                            nulls: Nulls::First,
+                        },
+                        Sort {
+                            field: "valid_sum_type".to_string(),
+                            direction: Direction::Asc,
+                            nulls: Nulls::Last,
+                        },
+                    ],
+                    limit: Some(10),
+                    source: None,
+                    totals: true,
+                },
+                Schema::with_fields(&[
+                    ("text_field", DataType::Text),
+                    ("bool_field", DataType::Boolean),
+                    ("number_field", DataType::Number),
+                    ("number_field_2", DataType::Number),
+                    ("timestamp_field", DataType::Timestamp),
+                ]),
+            ),
+            // nested query
+            (
+                Query {
+                    source: Some(Box::new(Query {
+                        source: Some(Box::new(Query {
+                            source: None,
+                            metrics: vec![
+                                Metric {
+                                    name: Some("number_sum".to_string()),
+                                    op: MetricOp::Sum {
+                                        fields: vec![
+                                            "number_field".to_string(),
+                                            "number_field_2".to_string(),
+                                        ],
+                                    },
+                                    filters: vec![],
+                                },
+                                Metric {
+                                    name: Some("timestamp_quantile".to_string()),
+                                    op: MetricOp::Quantile {
+                                        field: "timestamp_field".to_string(),
+                                        fraction: 0.6,
+                                    },
+                                    filters: vec![],
+                                },
+                            ],
+                            drilldown: vec![
+                                Drilldown {
+                                    name: Some("bool_drilldown".to_string()),
+                                    field: "bool_field".to_string(),
+                                },
+                                Drilldown {
+                                    name: Some("text_drilldown".to_string()),
+                                    field: "text_field".to_string(),
+                                },
+                                Drilldown {
+                                    name: Some("text_2_drilldown".to_string()),
+                                    field: "text_field_2".to_string(),
+                                },
+                            ],
+                            filters: vec![],
+                            columns: vec![],
+                            sort: vec![],
+                            limit: None,
+                            totals: false,
+                        })),
+                        metrics: vec![
+                            Metric {
+                                name: Some("number_sum_avg".to_string()),
+                                op: MetricOp::Avg {
+                                    field: "number_sum".to_string(),
+                                },
+                                filters: vec![],
+                            },
+                            Metric {
+                                name: Some("number_sum_quantile".to_string()),
+                                op: MetricOp::Quantile {
+                                    field: "number_sum".to_string(),
+                                    fraction: 0.3,
+                                },
+                                filters: vec![],
+                            },
+                            Metric {
+                                name: Some("text_2_count_distinct".to_string()),
+                                op: MetricOp::CountDistinct {
+                                    fields: vec!["text_2_drilldown".to_string()],
+                                },
+                                filters: vec![],
+                            },
+                        ],
+                        drilldown: vec![
+                            Drilldown {
+                                name: Some("bool_drilldown".to_string()),
+                                field: "bool_drilldown".to_string(),
+                            },
+                            Drilldown {
+                                name: Some("text_drilldown".to_string()),
+                                field: "text_drilldown".to_string(),
+                            },
+                        ],
+                        filters: vec![],
+                        columns: vec![],
+                        sort: vec![],
+                        limit: None,
+                        totals: false,
+                    })),
+                    metrics: vec![
+                        Metric {
+                            name: Some("avg_quantile_sum".to_string()),
+                            op: MetricOp::Sum {
+                                fields: vec![
+                                    "number_sum_avg".to_string(),
+                                    "number_sum_quantile".to_string(),
+                                ],
+                            },
+                            filters: vec![],
+                        },
+                        Metric {
+                            name: Some("text_2_count_avg".to_string()),
+                            op: MetricOp::Avg {
+                                field: "text_2_count_distinct".to_string(),
+                            },
+                            filters: vec![],
+                        },
+                    ],
+                    drilldown: vec![Drilldown {
+                        name: Some("bool_drilldown".to_string()),
+                        field: "bool_drilldown".to_string(),
+                    }],
+                    filters: vec![],
+                    columns: vec![],
+                    sort: vec![],
+                    limit: Some(10),
+                    totals: false,
+                },
+                Schema::with_fields(&[
+                    ("number_field", DataType::Number),
+                    ("number_field_2", DataType::Number),
+                    ("bool_field", DataType::Boolean),
+                    ("text_field", DataType::Text),
+                    ("text_field_2", DataType::Text),
+                    ("timestamp_field", DataType::Timestamp),
+                ]),
+            ),
+        ];
+
+        for (query, schema) in cases.iter() {
+            let result = validate(query, schema);
+
+            assert_eq!(result, Ok(()));
+        }
+    }
 }
