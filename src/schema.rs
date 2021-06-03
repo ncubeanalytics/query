@@ -12,7 +12,7 @@ use rdkafka::{
     topic_partition_list::{Offset, TopicPartitionList},
     ClientConfig,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use tokio::{
     select,
     sync::{mpsc, oneshot},
@@ -109,7 +109,7 @@ pub struct Field {
     pub(crate) required: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum DataType {
     Boolean,

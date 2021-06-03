@@ -41,6 +41,7 @@ use std::collections::{HashMap, HashSet};
 use std::fmt;
 
 use chrono::DateTime;
+use serde::Serialize;
 use serde_json::Value;
 
 use crate::error::{ValidationError, ValidationListResult, ValidationResult};
@@ -81,7 +82,8 @@ pub struct AvailableFields<'f> {
     source_kind: SourceKind,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum SourceKind {
     Schema { id: i64 },
     Subquery,

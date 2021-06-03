@@ -2,6 +2,7 @@ use std::error::Error;
 use std::fmt;
 
 use chrono::format::ParseError as TimestampParseError;
+use serde::Serialize;
 
 use crate::schema::DataType;
 use crate::validate::SourceKind;
@@ -9,7 +10,8 @@ use crate::validate::SourceKind;
 pub type ValidationResult<T> = Result<T, ValidationError>;
 pub type ValidationListResult<T> = Result<T, Vec<ValidationError>>;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case", tag = "error", content = "details")]
 pub enum ValidationError {
     SchemaNotFound {
         schema_id: i64,
@@ -76,6 +78,7 @@ pub enum ValidationError {
         filter_kind: String,
         field_name: String,
         value: String,
+        #[serde(skip_serializing)]
         err: TimestampParseError,
         source_kind: SourceKind,
     },
