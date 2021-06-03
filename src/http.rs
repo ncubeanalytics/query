@@ -2,14 +2,20 @@
 
 use std::sync::Arc;
 
+use bytes::Bytes;
+use serde::Serialize;
+use serde_json::Error as SerdeJsonError;
 use tokio::{sync::oneshot, task, task::JoinHandle};
 use tracing::{error, info};
-use warp::Filter;
+use warp::{
+    http::StatusCode,
+    reply::{self, Json, WithStatus},
+    Filter, Rejection,
+};
 
 use crate::config::Config;
 use crate::core::Core;
-use crate::error::Error;
-use crate::parse::Query;
+use crate::error::{Error, ValidationError};
 
 #[derive(Debug)]
 pub struct Server {
@@ -22,8 +28,10 @@ impl Server {
         let query_filter = warp::post()
             .map(move || core.clone())
             .and(warp::path!("query" / i64))
-            .and(warp::body::json())
-            .and_then(Server::query_handler);
+            // parse json in query_handler for easier error handling
+            .and(warp::body::bytes())
+            .and_then(Server::query_handler)
+            .recover(handle_error);
 
         let (close_server, close_receiver) = oneshot::channel();
 
@@ -45,12 +53,14 @@ impl Server {
     async fn query_handler(
         core: Core,
         schema_id: i64,
-        query: Query,
-    ) -> Result<impl warp::Reply, warp::Rejection> {
-        core.run_query(query, schema_id)
+        body: Bytes,
+    ) -> Result<impl warp::Reply, Rejection> {
+        let query = serde_json::from_slice(&body).map_err(Error::from)?;
+
+        Ok(core
+            .run_query(query, schema_id)
             .await
-            .map(|res| res.dump())
-            .map_err(warp::reject::custom)
+            .map(|res| res.dump())?)
     }
 
     pub async fn stop(self) {
@@ -70,6 +80,136 @@ impl Server {
     }
 }
 
+// ERROR HANDLING
+
 impl warp::reject::Reject for Error {}
 
-// TODO: Handle errors (rejections) properly
+#[derive(Debug, Serialize)]
+struct ApiErrors<E> {
+    errors: Vec<E>,
+}
+
+impl<'v> ApiErrors<ApiValidationError<'v>> {
+    fn validation(error: &ValidationError) -> ApiErrors<ApiValidationError> {
+        ApiErrors {
+            errors: vec![ApiValidationError::from(error)],
+        }
+    }
+
+    fn validation_list(errors: &[ValidationError]) -> ApiErrors<ApiValidationError> {
+        ApiErrors {
+            errors: errors.iter().map(ApiValidationError::from).collect(),
+        }
+    }
+}
+
+impl ApiErrors<ApiError> {
+    fn internal() -> ApiErrors<ApiError> {
+        ApiErrors {
+            errors: vec![ApiError::internal()],
+        }
+    }
+}
+
+impl<E> From<E> for ApiErrors<ApiError>
+where
+    E: Into<ApiError>,
+{
+    fn from(err: E) -> ApiErrors<ApiError> {
+        ApiErrors {
+            errors: vec![err.into()],
+        }
+    }
+}
+
+/// Wrap a validation error to make it human friendly.
+/// `description` is the (human friendly) display string of the error.
+#[derive(Debug, Serialize)]
+struct ApiValidationError<'v> {
+    description: String,
+    #[serde(flatten)]
+    err: &'v ValidationError,
+}
+
+impl<'v> From<&'v ValidationError> for ApiValidationError<'v> {
+    fn from(err: &'v ValidationError) -> ApiValidationError<'v> {
+        ApiValidationError {
+            description: err.to_string(),
+            err,
+        }
+    }
+}
+
+/// Other errors.
+#[derive(Debug, Serialize)]
+struct ApiError {
+    /// The error code.
+    error: &'static str,
+    description: String,
+}
+
+impl ApiError {
+    fn internal() -> ApiError {
+        ApiError {
+            error: "internal_server_error",
+            description: "Internal server error".to_string(),
+        }
+    }
+}
+
+impl From<&SerdeJsonError> for ApiError {
+    fn from(err: &SerdeJsonError) -> ApiError {
+        ApiError {
+            error: "parse_query_json",
+            description: err.to_string(),
+        }
+    }
+}
+
+/// Return proper status codes and error contents.
+async fn handle_error(err: Rejection) -> Result<WithStatus<Json>, Rejection> {
+    use ValidationError::*;
+
+    if let Some(err) = err.find::<Error>() {
+        let (status_code, body) = match err {
+            Error::ValidationList(errs) => (
+                StatusCode::BAD_REQUEST,
+                reply::json(&ApiErrors::validation_list(errs)),
+            ),
+            Error::Validation(err @ SchemaNotFound { .. }) => (
+                StatusCode::NOT_FOUND,
+                reply::json(&ApiErrors::validation(err)),
+            ),
+            Error::Validation(err) => (
+                StatusCode::BAD_REQUEST,
+                reply::json(&ApiErrors::validation(err)),
+            ),
+            // serde is used to deserialize user queries
+            Error::SerdeJSON(err) => (StatusCode::BAD_REQUEST, reply::json(&ApiErrors::from(err))),
+
+            Error::Config(_)
+            | Error::Logging(_)
+            | Error::IO(_)
+            | Error::Kafka(_)
+            | Error::JSON(_)
+            | Error::KafkaMessageNoPayload { .. }
+            | Error::ClickhouseHttp { .. }
+            | Error::Reqwest(_)
+            | Error::BadClickhouseHttpQuery { .. }
+            | Error::SchemaStreamNone
+            | Error::SchemasTaskClosed => {
+                error!(%err, "Encountered internal error");
+
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    reply::json(&ApiErrors::internal()),
+                )
+            }
+        };
+
+        return Ok(reply::with_status(body, status_code));
+    }
+
+    // just leave other errors as they are
+    Err(err)
+}
