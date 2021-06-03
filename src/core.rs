@@ -11,6 +11,7 @@ use crate::error::{Result, ValidationError};
 use crate::olap::impls::ch::Clickhouse;
 use crate::parse::Query;
 use crate::schema::SchemaTracker;
+use crate::validate::validate;
 
 /// Thread safe, cheap clone.
 #[derive(Debug, Clone)]
@@ -49,7 +50,8 @@ impl Core {
             .await?
             .ok_or_else(|| ValidationError::schema_not_found(schema_id))?;
 
-        // TODO: validate the query
+        // validate the query
+        validate(&query, &schema)?;
 
         // run the query
         self.ch.run(&query, &schema).await
