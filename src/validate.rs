@@ -56,23 +56,6 @@ const DEF_ERR_CAP: usize = 8;
 /// Minimum subfilters that a filter combinator must contain.
 const MIN_COMBINATOR_FILTERS: usize = 2;
 
-// TODO:
-// * validate that query has at least 1 metric
-// * validate that metrics with field lists have at least 1 field
-// * validate that filter values respect field data types
-// * validate that AND/OR filters have at least 2 subfilters
-// * validate that In filter has at least one value
-// * validate that non-combinator filters have fields
-// * validate that AND/OR filters have no field
-// * validate metric ops applicable data types
-// * sort fields exist
-// * quantile metric fraction must be in [0, 1]
-// * select item names are unique
-// * validate that filters applied to timestamp fields are valid timestamps?
-// * totals can only be true in the main query and not in subqueries
-// * all column names in `columns` must exist, either as drilldown or metrics
-// * columns list should not have duplicates
-
 /// A list of field names and their data types available for a query to use.
 /// Can either be built from a schema or a combination of metrics and drilldowns
 /// of a subquery.
