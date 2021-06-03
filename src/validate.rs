@@ -314,6 +314,17 @@ fn validate_metrics<'q>(
                     errs.push(ValidationError::metric_no_fields(metric_name.as_ref()));
                 }
 
+                // all fields must exist in source
+                for field in fields.iter() {
+                    if !available.fields.contains_key(field.as_str()) {
+                        errs.push(ValidationError::metric_field_not_found(
+                            metric_name.as_ref(),
+                            field,
+                            available.source_kind,
+                        ));
+                    }
+                }
+
                 DataType::Number
             }
 
