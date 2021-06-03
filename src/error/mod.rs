@@ -7,7 +7,7 @@ use rdkafka::{
     error::KafkaError,
     message::{BorrowedMessage, Message},
 };
-use reqwest::Error as ReqError;
+use reqwest::{Error as ReqError, StatusCode};
 use serde_json::Error as SerdeJsonError;
 
 use common::config::ConfigError;
@@ -32,18 +32,23 @@ pub enum Error {
         partition: i32,
         offset: i64,
     },
-    ClickhouseHTTP {
+    /// Errors related to initializing clickhouse HTTP client.
+    ClickhouseHttp {
         details: String,
     },
     Reqwest(ReqError),
+    /// Error used when clickhouse http query requests return an error status
+    /// code.
+    BadClickhouseHttpQuery {
+        status: StatusCode,
+        details: String,
+    },
     Validation(ValidationError),
     ValidationList(Vec<ValidationError>),
     SchemaStreamNone,
     /// Used when the schema tracking task is closed before receiving a stop
     /// command.
     SchemasTaskClosed,
-    /// Internal server errors sent to users.
-    Internal,
 }
 
 impl Error {
@@ -56,9 +61,13 @@ impl Error {
     }
 
     pub fn ch_http(details: &str) -> Error {
-        Error::ClickhouseHTTP {
+        Error::ClickhouseHttp {
             details: details.to_string(),
         }
+    }
+
+    pub fn bad_clickhouse_query(status: StatusCode, details: String) -> Error {
+        Error::BadClickhouseHttpQuery { status, details }
     }
 }
 
@@ -82,8 +91,13 @@ impl fmt::Display for Error {
                 "Kafka message from topic {}, partition {}, offset {} has no payload",
                 topic, partition, offset,
             ),
-            ClickhouseHTTP { details } => write!(f, "Clickhouse HTTP client error: {}", details),
+            ClickhouseHttp { details } => write!(f, "Clickhouse HTTP client error: {}", details),
             Reqwest(e) => write!(f, "Reqwest error: {}", e),
+            BadClickhouseHttpQuery { status, details } => write!(
+                f,
+                "Received error status code from clickhouse HTTP query request: {}. Details: {}",
+                status, details
+            ),
             Validation(e) => write!(f, "Validation error: {}", e),
             ValidationList(e) => {
                 write!(f, "Validation errors: ")?;
@@ -95,7 +109,6 @@ impl fmt::Display for Error {
 
             SchemaStreamNone => write!(f, "Schema definition stream returned None"),
             SchemasTaskClosed => write!(f, "Schema tracking task stopped without a stop command"),
-            Internal => write!(f, "Internal server error"),
         }
     }
 }
@@ -112,13 +125,13 @@ impl StdError for Error {
             SerdeJSON(e) => Some(e),
             JSON(e) => Some(e),
             KafkaMessageNoPayload { .. } => None,
-            ClickhouseHTTP { .. } => None,
+            ClickhouseHttp { .. } => None,
             Reqwest(e) => Some(e),
+            BadClickhouseHttpQuery { .. } => None,
             Validation(e) => Some(e),
             ValidationList(_) => None,
             SchemaStreamNone => None,
             SchemasTaskClosed => None,
-            Internal => None,
         }
     }
 }

@@ -91,7 +91,7 @@ impl Clickhouse {
                 "Error received from Clickhouse after query request"
             );
 
-            return Err(Error::Internal);
+            return Err(Error::bad_clickhouse_query(status, body_text));
         }
 
         Ok(json::parse(&body_text)?)
