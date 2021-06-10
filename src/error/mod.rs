@@ -49,6 +49,9 @@ pub enum Error {
     /// Used when the schema tracking task is closed before receiving a stop
     /// command.
     SchemasTaskClosed,
+    /// Used when the list of extended queries does not contain at least 1 (the
+    /// main) query.
+    NoExtendedMainQuery,
 }
 
 impl Error {
@@ -109,6 +112,7 @@ impl fmt::Display for Error {
 
             SchemaStreamNone => write!(f, "Schema definition stream returned None"),
             SchemasTaskClosed => write!(f, "Schema tracking task stopped without a stop command"),
+            NoExtendedMainQuery => write!(f, "Extended query list does not contain the main query"),
         }
     }
 }
@@ -132,6 +136,7 @@ impl StdError for Error {
             ValidationList(_) => None,
             SchemaStreamNone => None,
             SchemasTaskClosed => None,
+            NoExtendedMainQuery => None,
         }
     }
 }

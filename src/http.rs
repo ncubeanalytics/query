@@ -197,7 +197,8 @@ async fn handle_error(err: Rejection) -> Result<WithStatus<Json>, Rejection> {
             | Error::Reqwest(_)
             | Error::BadClickhouseHttpQuery { .. }
             | Error::SchemaStreamNone
-            | Error::SchemasTaskClosed => {
+            | Error::SchemasTaskClosed
+            | Error::NoExtendedMainQuery => {
                 error!(%err, "Encountered internal error");
 
                 (
