@@ -64,7 +64,7 @@ impl Server {
     }
 
     pub async fn stop(self) {
-        if let Err(_) = self.close_server.send(()) {
+        if self.close_server.send(()).is_err() {
             error!("Could not send close signal to HTTP server. Channel receiver closed");
             return;
         }
@@ -191,7 +191,7 @@ async fn handle_error(err: Rejection) -> Result<WithStatus<Json>, Rejection> {
             | Error::Logging(_)
             | Error::IO(_)
             | Error::Kafka(_)
-            | Error::JSON(_)
+            | Error::Json(_)
             | Error::KafkaMessageNoPayload { .. }
             | Error::ClickhouseHttp { .. }
             | Error::Reqwest(_)

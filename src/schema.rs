@@ -325,7 +325,7 @@ async fn schema_tracker_task(
             // handle commands
             cmd = cmds_rx.recv() => match cmd {
                 Some(TaskCmd::Get{schema_id, response}) => {
-                    if let Err(_) = response.send(schemas.get(&schema_id).cloned()) {
+                    if  response.send(schemas.get(&schema_id).cloned()).is_err() {
                         error!(%schema_id, "Could not send get schema response through oneshot channel");
                     }
                 }
@@ -421,7 +421,7 @@ fn handle_new_schema_msg(
 fn schemas_cap(watermarks: &HashMap<i32, i64>) -> usize {
     let mut cap = 0;
 
-    for (_, watermark) in watermarks {
+    for watermark in watermarks.values() {
         // just in case...
         if watermark.is_positive() {
             cap += *watermark as usize
@@ -432,6 +432,6 @@ fn schemas_cap(watermarks: &HashMap<i32, i64>) -> usize {
 }
 
 fn schema_from_message(msg: &BorrowedMessage<'_>) -> Result<Schema> {
-    let data = msg.payload().ok_or(Error::no_payload(msg))?;
+    let data = msg.payload().ok_or_else(|| Error::no_payload(msg))?;
     Ok(serde_json::from_slice(data)?)
 }

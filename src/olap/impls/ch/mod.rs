@@ -49,7 +49,7 @@ impl Clickhouse {
                 .map_err(|_| Error::ch_http("could not set url user"))?;
         }
 
-        url.set_password(config.clickhouse.password.as_ref().map(String::as_str))
+        url.set_password(config.clickhouse.password.as_deref())
             .map_err(|_| Error::ch_http("could not set url password"))?;
 
         // put the configured database in the headers

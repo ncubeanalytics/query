@@ -26,7 +26,7 @@ pub enum Error {
     IO(IOError),
     Kafka(KafkaError),
     SerdeJSON(SerdeJsonError),
-    JSON(JsonError),
+    Json(JsonError),
     KafkaMessageNoPayload {
         topic: String,
         partition: i32,
@@ -84,7 +84,7 @@ impl fmt::Display for Error {
             IO(e) => write!(f, "IO error: {}", e),
             Kafka(e) => write!(f, "Kafka error: {}", e),
             SerdeJSON(e) => write!(f, "Error deserializing JSON with serde: {}", e),
-            JSON(e) => write!(f, "JSON Error: {}", e),
+            Json(e) => write!(f, "JSON Error: {}", e),
             KafkaMessageNoPayload {
                 topic,
                 partition,
@@ -127,7 +127,7 @@ impl StdError for Error {
             IO(e) => Some(e),
             Kafka(e) => Some(e),
             SerdeJSON(e) => Some(e),
-            JSON(e) => Some(e),
+            Json(e) => Some(e),
             KafkaMessageNoPayload { .. } => None,
             ClickhouseHttp { .. } => None,
             Reqwest(e) => Some(e),
@@ -173,7 +173,7 @@ impl From<SerdeJsonError> for Error {
 
 impl From<JsonError> for Error {
     fn from(e: JsonError) -> Error {
-        Error::JSON(e)
+        Error::Json(e)
     }
 }
 

@@ -39,7 +39,7 @@ impl From<InnerCore> for Core {
 
 impl Core {
     pub fn new(schemas: SchemaTracker, ch: Clickhouse) -> Core {
-        InnerCore { ch, schemas }.into()
+        InnerCore { schemas, ch }.into()
     }
 
     pub async fn run_query(&self, query: Query, schema_id: i64) -> Result<JsonValue> {
