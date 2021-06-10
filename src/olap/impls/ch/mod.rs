@@ -14,7 +14,7 @@ use url::Url;
 use crate::config::Config;
 use crate::error::{Error, Result};
 use crate::parse::Query;
-use crate::schema::Schema;
+use crate::validate::ExtendedQueries;
 
 mod util;
 
@@ -63,12 +63,20 @@ impl Clickhouse {
         Ok(Clickhouse { http, url })
     }
 
-    pub async fn run(&self, query: &Query, schema: &Schema) -> Result<JsonValue> {
-        let ch_query = ClickhouseQuery::build(query, schema);
+    pub async fn run(&self, extended_queries: &ExtendedQueries) -> Result<JsonValue> {
+        let ch_query = ClickhouseQuery::build(extended_queries);
 
         let result = self.send_query(ch_query).await?;
 
-        process_result(query, result)
+        process_result(
+            // main query is the last in extended list
+            &extended_queries
+                .queries
+                .last()
+                .ok_or(Error::NoExtendedMainQuery)?
+                .query,
+            result,
+        )
     }
 
     async fn send_query(&self, query: ClickhouseQuery) -> Result<JsonValue> {
@@ -100,7 +108,7 @@ impl Clickhouse {
 
 /// Process the Clickhouse query result. Extract the relevant and remove the
 /// irrelevant parts.
-fn process_result(query: &Query, mut result: JsonValue) -> Result<JsonValue> {
+fn process_result(main_query: &Query, mut result: JsonValue) -> Result<JsonValue> {
     // 1 for data, 1 for totals
     let mut processed = json::object::Object::with_capacity(2);
 
@@ -108,11 +116,11 @@ fn process_result(query: &Query, mut result: JsonValue) -> Result<JsonValue> {
 
     processed.insert(res_key::DATA, data);
 
-    if query.totals {
+    if main_query.totals {
         let mut totals = result[res_key::TOTALS].take();
 
         // remove drilldown fields from totals
-        for drilldown in query.drilldown.iter() {
+        for drilldown in main_query.drilldown.iter() {
             let name = drilldown.final_name();
 
             totals.remove(&name);

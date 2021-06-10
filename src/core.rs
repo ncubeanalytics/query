@@ -51,10 +51,10 @@ impl Core {
             .ok_or_else(|| ValidationError::schema_not_found(schema_id))?;
 
         // validate the query
-        validate(&query, &schema)?;
+        let extended = validate(query, &schema)?;
 
         // run the query
-        self.ch.run(&query, &schema).await
+        self.ch.run(&extended).await
     }
 
     /// Make sure that core is no longer used anywhere before calling this

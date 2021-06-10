@@ -2,10 +2,9 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
-use crate::parse::{
-    Direction, Drilldown, Filter, FilterKind, Metric, MetricOp, Nulls, Query, Sort,
-};
-use crate::schema::Schema;
+use crate::parse::{Direction, Drilldown, Filter, FilterKind, Metric, MetricOp, Nulls, Sort};
+use crate::schema::DataType;
+use crate::validate::{ExtendedQueries, ExtendedQuery, Fields};
 
 /// Default capacity for sql query String.
 const DEF_SQL_CAP: usize = 1024;
@@ -13,11 +12,10 @@ const DEF_SQL_CAP: usize = 1024;
 /// Default capacity for query params.
 const DEF_PARAM_CAP: usize = 32;
 
-/// Default subquery list capacity.
-const DEF_SUBQUERY_CAP: usize = 8;
-
 /// SQL query result format.
 const FORMAT: &str = "JSON";
+
+const PARSE_DATE_TIME_FN: &str = "parseDateTimeBestEffort(";
 
 /// A struct that contains the SQL query and its params to be sent to
 /// Clickhouse.
@@ -43,15 +41,19 @@ impl ClickhouseQuery {
         }
     }
 
-    pub fn build(query: &Query, schema: &Schema) -> ClickhouseQuery {
+    pub fn build(extended_queries: &ExtendedQueries) -> ClickhouseQuery {
         let mut ch_query = ClickhouseQuery::new();
 
-        let last_cte_name = ch_query.add_cte_list(query, schema);
+        // main query is the last in the list
+        if let Some((main_query, subqueries)) = extended_queries.queries.split_last() {
+            let last_cte_name = ch_query.add_cte_list(subqueries, extended_queries.schema_id);
 
-        let source_name = last_cte_name.unwrap_or_else(|| schema.table_name());
+            let source_name = last_cte_name
+                .unwrap_or_else(|| Self::schema_table_name(extended_queries.schema_id));
 
-        // column order is relevant
-        ch_query.add_query(query, source_name, true);
+            // column order is relevant
+            ch_query.add_query(main_query, source_name, true);
+        }
 
         ch_query.sql.push_str("\nFORMAT ");
         ch_query.sql.push_str(FORMAT);
@@ -60,18 +62,7 @@ impl ClickhouseQuery {
     }
 
     /// Returns the name of the last CTE.
-    fn add_cte_list(&mut self, query: &Query, schema: &Schema) -> Option<String> {
-        // make a list of all the subqueries so we can build the CTEs starting
-        // with the innermost subquery (which will be the first CTE)
-        let mut subqueries = Vec::with_capacity(DEF_SUBQUERY_CAP);
-
-        let mut subquery = &query.source;
-
-        while let Some(source) = subquery {
-            subqueries.push(source);
-            subquery = &source.source;
-        }
-
+    fn add_cte_list(&mut self, subqueries: &[ExtendedQuery], schema_id: i64) -> Option<String> {
         // stop if no subqueries
         if subqueries.is_empty() {
             return None;
@@ -79,10 +70,10 @@ impl ClickhouseQuery {
 
         self.sql.push_str("WITH\n");
 
-        // iterate the subqueries in reverse because innermost subquery is last
-        let mut subqueries = subqueries.iter().rev();
+        // first source is the schema table
+        let mut source_name = Self::schema_table_name(schema_id);
 
-        let mut source_name = schema.table_name();
+        let mut subqueries = subqueries.iter();
 
         // add the innermost subquery with schema table as source and no comma
         if let Some(subquery) = subqueries.next() {
@@ -103,7 +94,7 @@ impl ClickhouseQuery {
     }
 
     /// Returns the name of the added CTE.
-    fn add_cte(&mut self, query: &Query, source_name: String) -> String {
+    fn add_cte(&mut self, extended_query: &ExtendedQuery, source_name: String) -> String {
         let subquery_name = self.subquery_name();
 
         self.sql.push_str(&subquery_name);
@@ -111,24 +102,31 @@ impl ClickhouseQuery {
         self.sql.push_str(" AS (\n");
 
         // CTEs don't need columns to be ordered
-        self.add_query(query, source_name, false);
+        self.add_query(extended_query, source_name, false);
 
         self.sql.push_str("\n)");
 
         subquery_name
     }
 
-    fn add_query(&mut self, query: &Query, source_name: String, with_column_order: bool) {
+    fn add_query(
+        &mut self,
+        extended_query: &ExtendedQuery,
+        source_name: String,
+        with_column_order: bool,
+    ) {
+        let query = &extended_query.query;
+
         self.sql.push_str("SELECT ");
 
         // select items
-        self.add_columns(query, with_column_order);
+        self.add_columns(extended_query, with_column_order);
 
-        // insert schema table name
+        // insert source table name
         self.add_from(source_name);
 
         // where (filters)
-        self.add_filters_where(&query.filters);
+        self.add_filters_where(&query.filters, &extended_query.source_fields);
 
         // group by
         self.add_drilldown_group_by(&query.drilldown, query.totals);
@@ -147,15 +145,17 @@ impl ClickhouseQuery {
     ///
     /// When order is considered, any items that are not part of query `columns`
     /// will be appended to the list, drilldown first, metrics second.
-    fn add_columns(&mut self, query: &Query, with_order: bool) {
+    fn add_columns(&mut self, extended_query: &ExtendedQuery, with_order: bool) {
         // if column order not provided or ignored, just add drilldown, then
         // metrics
-        if query.columns.is_empty() || !with_order {
-            self.add_drilldown_list_select(&query.drilldown);
-            self.add_metrics(&query.metrics);
+        if extended_query.query.columns.is_empty() || !with_order {
+            self.add_drilldown_list_select(&extended_query.query.drilldown);
+            self.add_metrics(&extended_query.query.metrics, &extended_query.source_fields);
 
             return;
         }
+
+        let query = &extended_query.query;
 
         // index column positions by name
         let index: HashMap<&str, usize> = query
@@ -201,40 +201,40 @@ impl ClickhouseQuery {
         let mut columns = ordered.iter().flatten();
 
         if let Some(column) = columns.next() {
-            self.add_column(column);
+            self.add_column(column, &extended_query.source_fields);
         }
 
         for column in columns {
             self.sql.push(',');
-            self.add_column(column);
+            self.add_column(column, &extended_query.source_fields);
         }
     }
 
-    fn add_column(&mut self, column: &Column) {
+    fn add_column(&mut self, column: &Column, source_fields: &Fields) {
         match column {
             Column::Drilldown(drilldown) => self.add_drilldown_select(drilldown),
-            Column::Metric(metric) => self.add_metric(metric),
+            Column::Metric(metric) => self.add_metric(metric, source_fields),
         }
     }
 
     /// Add a list of metrics to the sql and params of a Clickhouse query.
-    fn add_metrics(&mut self, metrics: &[Metric]) {
+    fn add_metrics(&mut self, metrics: &[Metric], source_fields: &Fields) {
         let mut metrics = metrics.iter();
 
         // add first metric without a leading comma
         if let Some(metric) = metrics.next() {
-            self.add_metric(metric);
+            self.add_metric(metric, source_fields);
         }
 
         for metric in metrics {
             self.sql.push(',');
 
-            self.add_metric(metric);
+            self.add_metric(metric, source_fields);
         }
     }
 
     /// Add a metric to the sql and params of a Clickhouse query.
-    fn add_metric(&mut self, metric: &Metric) {
+    fn add_metric(&mut self, metric: &Metric, source_fields: &Fields) {
         use MetricOp::*;
 
         let mut has_args = true;
@@ -251,6 +251,7 @@ impl ClickhouseQuery {
                     &Self::field_name(field),
                     field.clone(),
                     ClickhouseDataType::Identifier,
+                    None,
                 );
             }
 
@@ -280,6 +281,7 @@ impl ClickhouseQuery {
                     &Self::field_name(field),
                     field.clone(),
                     ClickhouseDataType::Identifier,
+                    None,
                 );
             }
 
@@ -292,7 +294,7 @@ impl ClickhouseQuery {
             if has_args {
                 self.sql.push(',');
             }
-            self.add_filters(&metric.filters, FilterSeparator::And);
+            self.add_filters(&metric.filters, source_fields, FilterSeparator::And);
         }
 
         self.sql.push_str(")AS \"");
@@ -328,6 +330,7 @@ impl ClickhouseQuery {
                 &Self::field_name(field),
                 field.to_owned(),
                 ClickhouseDataType::Identifier,
+                None,
             );
         }
 
@@ -339,6 +342,7 @@ impl ClickhouseQuery {
                 &Self::field_name(field),
                 field.to_owned(),
                 ClickhouseDataType::Identifier,
+                None,
             );
         }
     }
@@ -362,6 +366,7 @@ impl ClickhouseQuery {
             &Self::field_name(&field),
             field,
             ClickhouseDataType::Identifier,
+            None,
         );
 
         // FIXME: MITIGATE SQL INJECTION
@@ -391,6 +396,7 @@ impl ClickhouseQuery {
             self.add_sql_param(
                 &Self::field_name(&drilldown.field),
                 ClickhouseDataType::Identifier,
+                None,
             );
         }
 
@@ -400,6 +406,7 @@ impl ClickhouseQuery {
             self.add_sql_param(
                 &Self::field_name(&drilldown.field),
                 ClickhouseDataType::Identifier,
+                None,
             );
         }
 
@@ -409,37 +416,42 @@ impl ClickhouseQuery {
     }
 
     /// Add the `WHERE` clause with the filters if any.
-    fn add_filters_where(&mut self, filters: &[Filter]) {
+    fn add_filters_where(&mut self, filters: &[Filter], source_fields: &Fields) {
         if !filters.is_empty() {
             self.sql.push_str("\nWHERE ");
-            self.add_filters(filters, FilterSeparator::And);
+            self.add_filters(filters, source_fields, FilterSeparator::And);
         }
     }
 
     /// Add the list of filters.
-    fn add_filters(&mut self, filters: &[Filter], separator: FilterSeparator) {
+    fn add_filters(
+        &mut self,
+        filters: &[Filter],
+        source_fields: &Fields,
+        separator: FilterSeparator,
+    ) {
         let mut filters = filters.iter();
 
         if let Some(filter) = filters.next() {
-            self.add_filter(filter);
+            self.add_filter(filter, source_fields);
         }
 
         for filter in filters {
             self.sql.push_str(separator.as_str());
 
-            self.add_filter(filter)
+            self.add_filter(filter, source_fields)
         }
     }
 
     /// Add a filter and its params to the query.
-    fn add_filter(&mut self, filter: &Filter) {
+    fn add_filter(&mut self, filter: &Filter, source_fields: &Fields) {
         match &filter.kind {
             FilterKind::And(filters) => {
-                self.add_combinator_filter(filter, &filters, FilterSeparator::And);
+                self.add_combinator_filter(filter, &filters, source_fields, FilterSeparator::And);
             }
 
             FilterKind::Or(filters) => {
-                self.add_combinator_filter(filter, &filters, FilterSeparator::Or);
+                self.add_combinator_filter(filter, &filters, source_fields, FilterSeparator::Or);
             }
 
             FilterKind::Equal(value) => {
@@ -448,6 +460,7 @@ impl ClickhouseQuery {
                         &Self::field_name(field),
                         field.clone(),
                         ClickhouseDataType::Identifier,
+                        None,
                     );
 
                     // comparing to NULL is done using `IS [NOT] NULL`, not `=`
@@ -472,6 +485,7 @@ impl ClickhouseQuery {
                             value_name,
                             Self::value_string(value),
                             ClickhouseDataType::from(value),
+                            source_fields.get(field.as_str()).copied(),
                         );
                     }
                 }
@@ -483,6 +497,7 @@ impl ClickhouseQuery {
                         &Self::field_name(field),
                         field.clone(),
                         ClickhouseDataType::Identifier,
+                        None,
                     );
 
                     if filter.negate {
@@ -490,6 +505,8 @@ impl ClickhouseQuery {
                     }
 
                     self.sql.push_str(" IN[");
+
+                    let target_data_type = source_fields.get(field.as_str()).copied();
 
                     let mut values = values.iter();
 
@@ -500,6 +517,7 @@ impl ClickhouseQuery {
                             value_name,
                             Self::value_string(value),
                             ClickhouseDataType::from(value),
+                            target_data_type,
                         );
                     }
 
@@ -512,6 +530,7 @@ impl ClickhouseQuery {
                             value_name,
                             Self::value_string(value),
                             ClickhouseDataType::from(value),
+                            target_data_type,
                         )
                     }
 
@@ -520,19 +539,19 @@ impl ClickhouseQuery {
             }
 
             FilterKind::Lt(value) => {
-                self.add_comparison_filter(filter, &value, "<");
+                self.add_comparison_filter(filter, &value, source_fields, "<");
             }
 
             FilterKind::Lte(value) => {
-                self.add_comparison_filter(filter, &value, "<=");
+                self.add_comparison_filter(filter, &value, source_fields, "<=");
             }
 
             FilterKind::Gt(value) => {
-                self.add_comparison_filter(filter, &value, ">");
+                self.add_comparison_filter(filter, &value, source_fields, ">");
             }
 
             FilterKind::Gte(value) => {
-                self.add_comparison_filter(filter, &value, ">=");
+                self.add_comparison_filter(filter, &value, source_fields, ">=");
             }
 
             FilterKind::Range([low_value, high_value]) => {
@@ -545,9 +564,16 @@ impl ClickhouseQuery {
 
                     let field_name = &Self::field_name(field);
 
-                    self.add_param(field_name, field.clone(), ClickhouseDataType::Identifier);
+                    self.add_param(
+                        field_name,
+                        field.clone(),
+                        ClickhouseDataType::Identifier,
+                        None,
+                    );
 
                     self.sql.push('>');
+
+                    let target_data_type = source_fields.get(field.as_str()).copied();
 
                     let low_value_name = &self.filter_value_name(filter);
 
@@ -555,12 +581,13 @@ impl ClickhouseQuery {
                         low_value_name,
                         Self::value_string(low_value),
                         ClickhouseDataType::from(low_value),
+                        target_data_type,
                     );
 
                     self.sql.push_str(" AND ");
 
                     // field has been added to param map already
-                    self.add_sql_param(field_name, ClickhouseDataType::Identifier);
+                    self.add_sql_param(field_name, ClickhouseDataType::Identifier, None);
 
                     self.sql.push('<');
 
@@ -570,6 +597,7 @@ impl ClickhouseQuery {
                         high_value_name,
                         Self::value_string(high_value),
                         ClickhouseDataType::from(high_value),
+                        target_data_type,
                     );
 
                     self.sql.push(')');
@@ -579,7 +607,13 @@ impl ClickhouseQuery {
     }
 
     /// Add a comparison filter to the query. (>, >=, <, <=)
-    fn add_comparison_filter(&mut self, filter: &Filter, value: &Value, comparator: &str) {
+    fn add_comparison_filter(
+        &mut self,
+        filter: &Filter,
+        value: &Value,
+        source_fields: &Fields,
+        comparator: &str,
+    ) {
         if let Some(field) = filter.field.as_ref() {
             if filter.negate {
                 self.sql.push_str("NOT ")
@@ -589,6 +623,7 @@ impl ClickhouseQuery {
                 &Self::field_name(field),
                 field.clone(),
                 ClickhouseDataType::Identifier,
+                None,
             );
 
             self.sql.push_str(comparator);
@@ -599,6 +634,7 @@ impl ClickhouseQuery {
                 value_name,
                 Self::value_string(value),
                 ClickhouseDataType::from(value),
+                source_fields.get(field.as_str()).copied(),
             );
         }
     }
@@ -608,6 +644,7 @@ impl ClickhouseQuery {
         &mut self,
         filter: &Filter,
         subfilters: &[Filter],
+        source_fields: &Fields,
         separator: FilterSeparator,
     ) {
         if filter.negate {
@@ -616,7 +653,7 @@ impl ClickhouseQuery {
 
         self.sql.push('(');
 
-        self.add_filters(subfilters, separator);
+        self.add_filters(subfilters, source_fields, separator);
 
         self.sql.push(')');
     }
@@ -647,6 +684,7 @@ impl ClickhouseQuery {
             &Self::sort_field_name(sort),
             sort.field.clone(),
             ClickhouseDataType::Identifier,
+            None,
         );
 
         match sort.direction {
@@ -667,7 +705,12 @@ impl ClickhouseQuery {
         if let Some(limit) = limit {
             self.sql.push_str("\nLIMIT ");
 
-            self.add_param("limit_value", limit.to_string(), ClickhouseDataType::UInt32);
+            self.add_param(
+                "limit_value",
+                limit.to_string(),
+                ClickhouseDataType::UInt32,
+                None,
+            );
         }
     }
 
@@ -677,25 +720,57 @@ impl ClickhouseQuery {
 
         self.sql.push_str("\nFROM ");
 
-        self.add_param(&param_name, source_name, ClickhouseDataType::Identifier);
+        self.add_param(
+            &param_name,
+            source_name,
+            ClickhouseDataType::Identifier,
+            None,
+        );
     }
 
     /// Add the param to the sql query and the params map.
-    fn add_param(&mut self, name: &str, value: String, data_type: ClickhouseDataType) {
+    fn add_param(
+        &mut self,
+        name: &str,
+        value: String,
+        data_type: ClickhouseDataType,
+        target_data_type: Option<DataType>,
+    ) {
         // FIXME: HANDLE SPACES IN PARAM NAMES
-        self.add_sql_param(name, data_type);
+        self.add_sql_param(name, data_type, target_data_type);
 
         self.params.insert(format!("param_{}", name), value);
     }
 
     /// Add a param only to the sql query.
-    fn add_sql_param(&mut self, name: &str, data_type: ClickhouseDataType) {
+    /// Target data type is relevant for value types that need special parsing,
+    /// like timestamp strings.
+    fn add_sql_param(
+        &mut self,
+        name: &str,
+        data_type: ClickhouseDataType,
+        target_data_type: Option<DataType>,
+    ) {
+        // add datetime parse fn if needed
+        if target_data_type == Some(DataType::Timestamp) {
+            self.sql.push_str(PARSE_DATE_TIME_FN);
+        }
+
         // add {param_name:param_data_type} to the sql string
         self.sql.push('{');
         self.sql.push_str(&name);
         self.sql.push(':');
         self.sql.push_str(data_type.as_str());
         self.sql.push('}');
+
+        // close datetime parse fn parentheses
+        if target_data_type == Some(DataType::Timestamp) {
+            self.sql.push(')');
+        }
+    }
+
+    fn schema_table_name(schema_id: i64) -> String {
+        format!("table_{}", schema_id)
     }
 
     fn subquery_name(&mut self) -> String {
@@ -833,27 +908,25 @@ impl<'c> From<&'c Metric> for Column<'c> {
     }
 }
 
-impl Schema {
-    pub fn table_name(&self) -> String {
-        format!("table_{}", self.id)
-    }
-}
-
 #[cfg(test)]
 mod test {
     use super::*;
 
     use std::iter::FromIterator;
 
+    use crate::parse::Query;
+    use crate::schema::Schema;
     use crate::test_util::*;
+    use crate::validate::validate;
 
     #[test]
     fn test_metrics_clickhouse_query() {
-        let cases = [
+        let cases = vec![
             (
                 Query::with_metric_ops(vec![MetricOp::Sum {
                     fields: vec!["test".to_string()],
                 }]),
+                Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
                     "SELECT sum({field_test:Identifier})AS \"metric_sum_test\"\n",
                     "FROM {source_table_1:Identifier}\n",
@@ -871,6 +944,7 @@ mod test {
                 Query::with_metric_ops(vec![MetricOp::Avg {
                     field: "testing".to_string(),
                 }]),
+                Schema::with_fields(&[("testing", DataType::Number)]),
                 concat!(
                     "SELECT avg({field_testing:Identifier})AS \"metric_avg_testing\"\n",
                     "FROM {source_table_1:Identifier}\n",
@@ -885,6 +959,7 @@ mod test {
                 Query::with_metric_ops(vec![MetricOp::CountDistinct {
                     fields: vec!["cd1".to_string(), "cd2".to_string()],
                 }]),
+                Schema::with_fields(&[("cd1", DataType::Text), ("cd2", DataType::Text)]),
                 concat!(
                     "SELECT count(distinct {field_cd1:Identifier},{field_cd2:Identifier})",
                     "AS \"metric_count_distinct_cd1_cd2\"\n",
@@ -899,6 +974,7 @@ mod test {
             ),
             (
                 Query::with_metric_ops(vec![MetricOp::RowCount]),
+                schema_1(),
                 concat!(
                     "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
@@ -913,6 +989,7 @@ mod test {
                     field: "test_quantile".to_string(),
                     fraction: 0.321,
                 }]),
+                Schema::with_fields(&[("test_quantile", DataType::Timestamp)]),
                 concat!(
                     "SELECT quantile(0.321)({field_test_quantile:Identifier})AS ",
                     "\"metric_quantile_test_quantile\"\n",
@@ -947,6 +1024,14 @@ mod test {
                         fraction: 0.1234,
                     },
                 ]),
+                Schema::with_fields(&[
+                    ("sum1", DataType::Number),
+                    ("sum2", DataType::Number),
+                    ("avg", DataType::Number),
+                    ("cd1", DataType::Text),
+                    ("cd2", DataType::Text),
+                    ("quantile", DataType::Number),
+                ]),
                 concat!(
                     "SELECT ",
                     "sum({field_sum1:Identifier}+{field_sum2:Identifier})",
@@ -975,19 +1060,17 @@ mod test {
             ),
         ];
 
-        let schema = schema_1();
-
-        for (query, sql, params) in cases.iter() {
-            let ch_query = ClickhouseQuery::build(query, &schema);
+        for (query, schema, sql, params) in cases {
+            let ch_query = ClickhouseQuery::build(&validate(query, &schema).unwrap());
 
             assert_eq!(&ch_query.sql, sql);
-            assert_eq!(&ch_query.params, params);
+            assert_eq!(ch_query.params, params);
         }
     }
 
     #[test]
     fn test_metric_filters_clickhouse_query() {
-        let cases = [
+        let cases = vec![
             (
                 Query::with_metrics(vec![Metric {
                     name: None,
@@ -1000,6 +1083,11 @@ mod test {
                         negate: false,
                     }],
                 }]),
+                Schema::with_fields(&[
+                    ("field_1", DataType::Number),
+                    ("field_2", DataType::Number),
+                    ("field_3", DataType::Text),
+                ]),
                 concat!(
                     "SELECT sumIf({field_field_1:Identifier}+{field_field_2:Identifier},",
                     "{field_field_3:Identifier} IS NULL)AS \"metric_sum_field_1_field_2\"\n",
@@ -1020,15 +1108,29 @@ mod test {
                 Query::with_metrics(vec![Metric {
                     name: None,
                     op: MetricOp::RowCount,
-                    filters: vec![Filter {
-                        field: Some("filter_field".to_string()),
-                        kind: FilterKind::Lt(20.into()),
-                        negate: false,
-                    }],
+                    filters: vec![
+                        Filter {
+                            field: Some("filter_field".to_string()),
+                            kind: FilterKind::Lt(20.into()),
+                            negate: false,
+                        },
+                        Filter {
+                            field: Some("time_field".to_string()),
+                            kind: FilterKind::Equal("2020-02-02T00:00:00.000Z".into()),
+                            negate: false,
+                        },
+                    ],
                 }]),
+                Schema::with_fields(&[
+                    ("filter_field", DataType::Number),
+                    ("time_field", DataType::Timestamp),
+                ]),
                 concat!(
                     "SELECT countIf({field_filter_field:Identifier}<",
-                    "{filter_0_filter_filter_field_lt_value:Double})AS \"metric_row_count\"\n",
+                    "{filter_0_filter_filter_field_lt_value:Double} AND ",
+                    "{field_time_field:Identifier}=",
+                    "parseDateTimeBestEffort({filter_1_filter_time_field_equal_value:Text}))",
+                    "AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "FORMAT JSON"
                 ),
@@ -1043,27 +1145,34 @@ mod test {
                             "param_filter_0_filter_filter_field_lt_value".to_string(),
                             "20".to_string(),
                         ),
+                        (
+                            "param_field_time_field".to_string(),
+                            "time_field".to_string(),
+                        ),
+                        (
+                            "param_filter_1_filter_time_field_equal_value".to_string(),
+                            "2020-02-02T00:00:00.000Z".to_string(),
+                        ),
                     ]
                     .into_iter(),
                 ),
             ),
         ];
 
-        let schema = schema_1();
-
-        for (query, sql, params) in cases.iter() {
-            let ch_query = ClickhouseQuery::build(query, &schema);
+        for (query, schema, sql, params) in cases {
+            let ch_query = ClickhouseQuery::build(&validate(query, &schema).unwrap());
 
             assert_eq!(&ch_query.sql, sql);
-            assert_eq!(&ch_query.params, params);
+            assert_eq!(ch_query.params, params);
         }
     }
 
     #[test]
     fn test_drilldown_clickhouse_query() {
-        let cases = [
+        let cases = vec![
             (
                 Query::with_metric_ops(vec![MetricOp::RowCount]),
+                schema_1(),
                 concat!(
                     "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
@@ -1078,6 +1187,7 @@ mod test {
                     vec![MetricOp::RowCount],
                     vec![Drilldown::with_field("test_drilldown")],
                 ),
+                Schema::with_fields(&[("test_drilldown", DataType::Text)]),
                 concat!(
                     "SELECT {field_test_drilldown:Identifier} AS \"drilldown_test_drilldown\"",
                     ",count()AS \"metric_row_count\"\n",
@@ -1098,6 +1208,7 @@ mod test {
                     vec![MetricOp::RowCount],
                     vec![Drilldown::with_field("test_drilldown")],
                 ),
+                Schema::with_fields(&[("test_drilldown", DataType::Text)]),
                 concat!(
                     "SELECT {field_test_drilldown:Identifier} AS \"drilldown_test_drilldown\"",
                     ",count()AS \"metric_row_count\"\n",
@@ -1124,6 +1235,11 @@ mod test {
                         Drilldown::with_field("test_drilldown_2"),
                     ],
                 ),
+                Schema::with_fields(&[
+                    ("test_field", DataType::Number),
+                    ("test_drilldown_1", DataType::Text),
+                    ("test_drilldown_2", DataType::Text),
+                ]),
                 concat!(
                     "SELECT {field_test_field:Identifier} AS \"drilldown_test_field\",",
                     "{field_test_drilldown_1:Identifier} AS \"drilldown_test_drilldown_1\",",
@@ -1164,6 +1280,11 @@ mod test {
                         Drilldown::with_field("test_drilldown_2"),
                     ],
                 ),
+                Schema::with_fields(&[
+                    ("test_field", DataType::Number),
+                    ("test_drilldown_1", DataType::Text),
+                    ("test_drilldown_2", DataType::Text),
+                ]),
                 concat!(
                     "SELECT {field_test_field:Identifier} AS \"drilldown_test_field\",",
                     "{field_test_drilldown_1:Identifier} AS \"drilldown_test_drilldown_1\",",
@@ -1195,19 +1316,17 @@ mod test {
             ),
         ];
 
-        let schema = schema_1();
-
-        for (query, sql, params) in cases.iter() {
-            let ch_query = ClickhouseQuery::build(query, &schema);
+        for (query, schema, sql, params) in cases {
+            let ch_query = ClickhouseQuery::build(&validate(query, &schema).unwrap());
 
             assert_eq!(&ch_query.sql, sql);
-            assert_eq!(&ch_query.params, params);
+            assert_eq!(ch_query.params, params);
         }
     }
 
     #[test]
     fn test_filters_clickhouse_query() {
-        let cases = [
+        let cases = vec![
             (
                 Query::with_filters(
                     vec![MetricOp::RowCount],
@@ -1217,6 +1336,7 @@ mod test {
                         negate: false,
                     }],
                 ),
+                Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
                     "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
@@ -1244,6 +1364,7 @@ mod test {
                         negate: true,
                     }],
                 ),
+                Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
                     "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
@@ -1272,6 +1393,7 @@ mod test {
                         negate: false,
                     }],
                 ),
+                Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
                     "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
@@ -1295,6 +1417,7 @@ mod test {
                         negate: true,
                     }],
                 ),
+                Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
                     "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
@@ -1318,6 +1441,7 @@ mod test {
                         negate: false,
                     }],
                 ),
+                Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
                     "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
@@ -1358,6 +1482,7 @@ mod test {
                         negate: true,
                     }],
                 ),
+                Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
                     "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
@@ -1398,6 +1523,7 @@ mod test {
                         negate: false,
                     }],
                 ),
+                Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
                     "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
@@ -1426,6 +1552,7 @@ mod test {
                         negate: true,
                     }],
                 ),
+                Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
                     "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
@@ -1454,6 +1581,7 @@ mod test {
                         negate: false,
                     }],
                 ),
+                Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
                     "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
@@ -1482,6 +1610,7 @@ mod test {
                         negate: true,
                     }],
                 ),
+                Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
                     "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
@@ -1510,6 +1639,7 @@ mod test {
                         negate: false,
                     }],
                 ),
+                Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
                     "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
@@ -1538,6 +1668,7 @@ mod test {
                         negate: true,
                     }],
                 ),
+                Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
                     "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
@@ -1566,6 +1697,7 @@ mod test {
                         negate: false,
                     }],
                 ),
+                Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
                     "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
@@ -1594,6 +1726,7 @@ mod test {
                         negate: true,
                     }],
                 ),
+                Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
                     "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
@@ -1622,6 +1755,7 @@ mod test {
                         negate: false,
                     }],
                 ),
+                Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
                     "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
@@ -1663,6 +1797,7 @@ mod test {
                         },
                     ],
                 ),
+                Schema::with_fields(&[("test_1", DataType::Number), ("test_2", DataType::Text)]),
                 concat!(
                     "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
@@ -1705,6 +1840,7 @@ mod test {
                         negate: false,
                     }],
                 ),
+                Schema::with_fields(&[("test_1", DataType::Number), ("test_2", DataType::Text)]),
                 concat!(
                     "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
@@ -1747,6 +1883,7 @@ mod test {
                         negate: true,
                     }],
                 ),
+                Schema::with_fields(&[("test_1", DataType::Number), ("test_2", DataType::Text)]),
                 concat!(
                     "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
@@ -1789,6 +1926,7 @@ mod test {
                         negate: false,
                     }],
                 ),
+                Schema::with_fields(&[("test_1", DataType::Number), ("test_2", DataType::Text)]),
                 concat!(
                     "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
@@ -1831,6 +1969,7 @@ mod test {
                         negate: true,
                     }],
                 ),
+                Schema::with_fields(&[("test_1", DataType::Number), ("test_2", DataType::Text)]),
                 concat!(
                     "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
@@ -1868,7 +2007,7 @@ mod test {
                                 },
                                 Filter {
                                     field: Some("test_2".to_string()),
-                                    kind: FilterKind::Lt("2020-02-02 20:20:20.200".into()),
+                                    kind: FilterKind::Lt("2020-02-02T20:20:20.200Z".into()),
                                     negate: false,
                                 },
                                 Filter {
@@ -1881,12 +2020,16 @@ mod test {
                                             kind: FilterKind::Or(vec![
                                                 Filter {
                                                     field: Some("test_8".to_string()),
-                                                    kind: FilterKind::Lt("2019-01-01".into()),
+                                                    kind: FilterKind::Lt(
+                                                        "2019-01-01T00:00:00.000Z".into(),
+                                                    ),
                                                     negate: false,
                                                 },
                                                 Filter {
                                                     field: Some("test_8".to_string()),
-                                                    kind: FilterKind::Gte("2020-01-01".into()),
+                                                    kind: FilterKind::Gte(
+                                                        "2020-01-01T00:00:00.000Z".into(),
+                                                    ),
                                                     negate: false,
                                                 },
                                             ]),
@@ -1953,16 +2096,30 @@ mod test {
                         },
                     ],
                 ),
+                Schema::with_fields(&[
+                    ("test_1", DataType::Number),
+                    ("test_2", DataType::Timestamp),
+                    ("test_3", DataType::Number),
+                    ("test_4", DataType::Number),
+                    ("test_5", DataType::Number),
+                    ("test_6", DataType::Boolean),
+                    ("test_7", DataType::Text),
+                    ("test_8", DataType::Timestamp),
+                    ("test_9", DataType::Text),
+                ]),
                 concat!(
                     "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE (",
                     "{field_test_1:Identifier}={filter_0_filter_test_1_equal_value:Double} OR ",
-                    "{field_test_2:Identifier}<{filter_1_filter_test_2_lt_value:Text} OR ",
+                    "{field_test_2:Identifier}<",
+                    "parseDateTimeBestEffort({filter_1_filter_test_2_lt_value:Text}) OR ",
                     "NOT(",
                     "(",
-                    "{field_test_8:Identifier}<{filter_2_filter_test_8_lt_value:Text} OR ",
-                    "{field_test_8:Identifier}>={filter_3_filter_test_8_gte_value:Text}",
+                    "{field_test_8:Identifier}<",
+                    "parseDateTimeBestEffort({filter_2_filter_test_8_lt_value:Text}) OR ",
+                    "{field_test_8:Identifier}>=",
+                    "parseDateTimeBestEffort({filter_3_filter_test_8_gte_value:Text})",
                     ") AND ",
                     "NOT ",
                     "{field_test_1:Identifier}>{filter_4_filter_test_1_not_gt_value:Double} AND ",
@@ -2007,15 +2164,15 @@ mod test {
                         ),
                         (
                             "param_filter_1_filter_test_2_lt_value".to_string(),
-                            "2020-02-02 20:20:20.200".to_string(),
+                            "2020-02-02T20:20:20.200Z".to_string(),
                         ),
                         (
                             "param_filter_2_filter_test_8_lt_value".to_string(),
-                            "2019-01-01".to_string(),
+                            "2019-01-01T00:00:00.000Z".to_string(),
                         ),
                         (
                             "param_filter_3_filter_test_8_gte_value".to_string(),
-                            "2020-01-01".to_string(),
+                            "2020-01-01T00:00:00.000Z".to_string(),
                         ),
                         (
                             "param_filter_4_filter_test_1_not_gt_value".to_string(),
@@ -2075,40 +2232,40 @@ mod test {
             ),
         ];
 
-        let schema = schema_1();
-
-        for (query, sql, params) in cases.iter() {
-            let ch_query = ClickhouseQuery::build(query, &schema);
+        for (query, schema, sql, params) in cases {
+            let ch_query = ClickhouseQuery::build(&validate(query, &schema).unwrap());
 
             assert_eq!(&ch_query.sql, sql);
-            assert_eq!(&ch_query.params, params);
+            assert_eq!(ch_query.params, params);
         }
     }
 
     #[test]
     fn test_sort_clickhouse_query() {
-        let cases = [
+        let cases = vec![
             (
                 Query::with_sort(
                     vec![MetricOp::RowCount],
                     vec![Sort {
-                        field: "test_sort".to_string(),
+                        field: "metric_row_count".to_string(),
                         direction: Direction::Asc,
                         nulls: Nulls::Last,
                     }],
                 ),
+                schema_1(),
                 concat!(
                     "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
-                    "ORDER BY {sort_test_sort_asc_nulls_last_field:Identifier} ASC NULLS LAST\n",
+                    "ORDER BY {sort_metric_row_count_asc_nulls_last_field:Identifier} ",
+                    "ASC NULLS LAST\n",
                     "FORMAT JSON"
                 ),
                 HashMap::<String, String>::from_iter(
                     vec![
                         ("param_source_table_1".to_string(), "table_1".to_string()),
                         (
-                            "param_sort_test_sort_asc_nulls_last_field".to_string(),
-                            "test_sort".to_string(),
+                            "param_sort_metric_row_count_asc_nulls_last_field".to_string(),
+                            "metric_row_count".to_string(),
                         ),
                     ]
                     .into_iter(),
@@ -2118,23 +2275,25 @@ mod test {
                 Query::with_sort(
                     vec![MetricOp::RowCount],
                     vec![Sort {
-                        field: "test_sort".to_string(),
+                        field: "metric_row_count".to_string(),
                         direction: Direction::Desc,
                         nulls: Nulls::Last,
                     }],
                 ),
+                schema_1(),
                 concat!(
                     "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
-                    "ORDER BY {sort_test_sort_desc_nulls_last_field:Identifier} DESC NULLS LAST\n",
+                    "ORDER BY {sort_metric_row_count_desc_nulls_last_field:Identifier} ",
+                    "DESC NULLS LAST\n",
                     "FORMAT JSON"
                 ),
                 HashMap::<String, String>::from_iter(
                     vec![
                         ("param_source_table_1".to_string(), "table_1".to_string()),
                         (
-                            "param_sort_test_sort_desc_nulls_last_field".to_string(),
-                            "test_sort".to_string(),
+                            "param_sort_metric_row_count_desc_nulls_last_field".to_string(),
+                            "metric_row_count".to_string(),
                         ),
                     ]
                     .into_iter(),
@@ -2144,23 +2303,25 @@ mod test {
                 Query::with_sort(
                     vec![MetricOp::RowCount],
                     vec![Sort {
-                        field: "test_sort".to_string(),
+                        field: "metric_row_count".to_string(),
                         direction: Direction::Asc,
                         nulls: Nulls::First,
                     }],
                 ),
+                schema_1(),
                 concat!(
                     "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
-                    "ORDER BY {sort_test_sort_asc_nulls_first_field:Identifier} ASC NULLS FIRST\n",
+                    "ORDER BY {sort_metric_row_count_asc_nulls_first_field:Identifier} ",
+                    "ASC NULLS FIRST\n",
                     "FORMAT JSON"
                 ),
                 HashMap::<String, String>::from_iter(
                     vec![
                         ("param_source_table_1".to_string(), "table_1".to_string()),
                         (
-                            "param_sort_test_sort_asc_nulls_first_field".to_string(),
-                            "test_sort".to_string(),
+                            "param_sort_metric_row_count_asc_nulls_first_field".to_string(),
+                            "metric_row_count".to_string(),
                         ),
                     ]
                     .into_iter(),
@@ -2170,24 +2331,25 @@ mod test {
                 Query::with_sort(
                     vec![MetricOp::RowCount],
                     vec![Sort {
-                        field: "test_sort".to_string(),
+                        field: "metric_row_count".to_string(),
                         direction: Direction::Desc,
                         nulls: Nulls::First,
                     }],
                 ),
+                schema_1(),
                 concat!(
                     "SELECT count()AS \"metric_row_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "ORDER BY ",
-                    "{sort_test_sort_desc_nulls_first_field:Identifier} DESC NULLS FIRST\n",
+                    "{sort_metric_row_count_desc_nulls_first_field:Identifier} DESC NULLS FIRST\n",
                     "FORMAT JSON"
                 ),
                 HashMap::<String, String>::from_iter(
                     vec![
                         ("param_source_table_1".to_string(), "table_1".to_string()),
                         (
-                            "param_sort_test_sort_desc_nulls_first_field".to_string(),
-                            "test_sort".to_string(),
+                            "param_sort_metric_row_count_desc_nulls_first_field".to_string(),
+                            "metric_row_count".to_string(),
                         ),
                     ]
                     .into_iter(),
@@ -2195,38 +2357,46 @@ mod test {
             ),
             (
                 Query::with_sort(
-                    vec![MetricOp::RowCount],
+                    vec![
+                        MetricOp::RowCount,
+                        MetricOp::Avg {
+                            field: "avg".to_string(),
+                        },
+                    ],
                     vec![
                         Sort {
-                            field: "test_1".to_string(),
+                            field: "metric_row_count".to_string(),
                             direction: Direction::Desc,
                             nulls: Nulls::First,
                         },
                         Sort {
-                            field: "test_2".to_string(),
+                            field: "metric_avg_avg".to_string(),
                             direction: Direction::Asc,
                             nulls: Nulls::Last,
                         },
                     ],
                 ),
+                Schema::with_fields(&[("avg", DataType::Number)]),
                 concat!(
-                    "SELECT count()AS \"metric_row_count\"\n",
+                    "SELECT count()AS \"metric_row_count\",",
+                    "avg({field_avg:Identifier})AS \"metric_avg_avg\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "ORDER BY ",
-                    "{sort_test_1_desc_nulls_first_field:Identifier} DESC NULLS FIRST,",
-                    "{sort_test_2_asc_nulls_last_field:Identifier} ASC NULLS LAST\n",
+                    "{sort_metric_row_count_desc_nulls_first_field:Identifier} DESC NULLS FIRST,",
+                    "{sort_metric_avg_avg_asc_nulls_last_field:Identifier} ASC NULLS LAST\n",
                     "FORMAT JSON"
                 ),
                 HashMap::<String, String>::from_iter(
                     vec![
                         ("param_source_table_1".to_string(), "table_1".to_string()),
                         (
-                            "param_sort_test_1_desc_nulls_first_field".to_string(),
-                            "test_1".to_string(),
+                            "param_sort_metric_row_count_desc_nulls_first_field".to_string(),
+                            "metric_row_count".to_string(),
                         ),
+                        ("param_field_avg".to_string(), "avg".to_string()),
                         (
-                            "param_sort_test_2_asc_nulls_last_field".to_string(),
-                            "test_2".to_string(),
+                            "param_sort_metric_avg_avg_asc_nulls_last_field".to_string(),
+                            "metric_avg_avg".to_string(),
                         ),
                     ]
                     .into_iter(),
@@ -2234,58 +2404,85 @@ mod test {
             ),
             (
                 Query::with_sort(
-                    vec![MetricOp::RowCount],
+                    vec![
+                        MetricOp::RowCount,
+                        MetricOp::Sum {
+                            fields: vec!["sum".to_string()],
+                        },
+                        MetricOp::Avg {
+                            field: "avg".to_string(),
+                        },
+                        MetricOp::CountDistinct {
+                            fields: vec!["cd1".to_string(), "cd2".to_string()],
+                        },
+                    ],
                     vec![
                         Sort {
-                            field: "test_1".to_string(),
+                            field: "metric_row_count".to_string(),
                             direction: Direction::Desc,
                             nulls: Nulls::First,
                         },
                         Sort {
-                            field: "test_2".to_string(),
+                            field: "metric_sum_sum".to_string(),
                             direction: Direction::Asc,
                             nulls: Nulls::First,
                         },
                         Sort {
-                            field: "test_3".to_string(),
+                            field: "metric_avg_avg".to_string(),
                             direction: Direction::Desc,
                             nulls: Nulls::Last,
                         },
                         Sort {
-                            field: "test_4".to_string(),
+                            field: "metric_count_distinct_cd1_cd2".to_string(),
                             direction: Direction::Asc,
                             nulls: Nulls::Last,
                         },
                     ],
                 ),
+                Schema::with_fields(&[
+                    ("sum", DataType::Number),
+                    ("avg", DataType::Number),
+                    ("cd1", DataType::Number),
+                    ("cd2", DataType::Number),
+                ]),
                 concat!(
-                    "SELECT count()AS \"metric_row_count\"\n",
+                    "SELECT count()AS \"metric_row_count\",",
+                    "sum({field_sum:Identifier})AS \"metric_sum_sum\",",
+                    "avg({field_avg:Identifier})AS \"metric_avg_avg\",",
+                    "count(distinct {field_cd1:Identifier},{field_cd2:Identifier})",
+                    "AS \"metric_count_distinct_cd1_cd2\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "ORDER BY ",
-                    "{sort_test_1_desc_nulls_first_field:Identifier} DESC NULLS FIRST,",
-                    "{sort_test_2_asc_nulls_first_field:Identifier} ASC NULLS FIRST,",
-                    "{sort_test_3_desc_nulls_last_field:Identifier} DESC NULLS LAST,",
-                    "{sort_test_4_asc_nulls_last_field:Identifier} ASC NULLS LAST\n",
+                    "{sort_metric_row_count_desc_nulls_first_field:Identifier} DESC NULLS FIRST,",
+                    "{sort_metric_sum_sum_asc_nulls_first_field:Identifier} ASC NULLS FIRST,",
+                    "{sort_metric_avg_avg_desc_nulls_last_field:Identifier} DESC NULLS LAST,",
+                    "{sort_metric_count_distinct_cd1_cd2_asc_nulls_last_field:Identifier} ",
+                    "ASC NULLS LAST\n",
                     "FORMAT JSON"
                 ),
                 HashMap::<String, String>::from_iter(
                     vec![
                         ("param_source_table_1".to_string(), "table_1".to_string()),
+                        ("param_field_sum".to_string(), "sum".to_string()),
+                        ("param_field_avg".to_string(), "avg".to_string()),
+                        ("param_field_cd1".to_string(), "cd1".to_string()),
+                        ("param_field_cd2".to_string(), "cd2".to_string()),
                         (
-                            "param_sort_test_1_desc_nulls_first_field".to_string(),
-                            "test_1".to_string(),
+                            "param_sort_metric_row_count_desc_nulls_first_field".to_string(),
+                            "metric_row_count".to_string(),
                         ),
                         (
-                            "param_sort_test_2_asc_nulls_first_field".to_string(),
-                            "test_2".to_string(),
+                            "param_sort_metric_sum_sum_asc_nulls_first_field".to_string(),
+                            "metric_sum_sum".to_string(),
                         ),
                         (
-                            "param_sort_test_3_desc_nulls_last_field".to_string(),
-                            "test_3".to_string(),
+                            "param_sort_metric_avg_avg_desc_nulls_last_field".to_string(),
+                            "metric_avg_avg".to_string(),
                         ),
                         (
-                            "param_sort_test_4_asc_nulls_last_field".to_string(),
-                            "test_4".to_string(),
+                            "param_sort_metric_count_distinct_cd1_cd2_asc_nulls_last_field"
+                                .to_string(),
+                            "metric_count_distinct_cd1_cd2".to_string(),
                         ),
                     ]
                     .into_iter(),
@@ -2293,13 +2490,11 @@ mod test {
             ),
         ];
 
-        let schema = schema_1();
-
-        for (query, sql, params) in cases.iter() {
-            let ch_query = ClickhouseQuery::build(query, &schema);
+        for (query, schema, sql, params) in cases {
+            let ch_query = ClickhouseQuery::build(&validate(query, &schema).unwrap());
 
             assert_eq!(&ch_query.sql, sql);
-            assert_eq!(&ch_query.params, params);
+            assert_eq!(ch_query.params, params);
         }
     }
 
@@ -2323,7 +2518,7 @@ mod test {
             .into_iter(),
         );
 
-        let ch_query = ClickhouseQuery::build(&query, &schema);
+        let ch_query = ClickhouseQuery::build(&validate(query, &schema).unwrap());
 
         assert_eq!(ch_query.sql, sql);
         assert_eq!(ch_query.params, params);
@@ -2331,7 +2526,7 @@ mod test {
 
     #[test]
     fn test_source_clickhouse_query() {
-        let cases = [
+        let cases = vec![
             (
                 Query::with_source(
                     vec![MetricOp::RowCount],
@@ -2447,17 +2642,17 @@ mod test {
 
         let schema = schema_1();
 
-        for (query, sql, params) in cases.iter() {
-            let ch_query = ClickhouseQuery::build(query, &schema);
+        for (query, sql, params) in cases {
+            let ch_query = ClickhouseQuery::build(&validate(query, &schema).unwrap());
 
             assert_eq!(&ch_query.sql, sql);
-            assert_eq!(&ch_query.params, params);
+            assert_eq!(ch_query.params, params);
         }
     }
 
     #[test]
     fn test_columns_clickhouse_query() {
-        let cases = [
+        let cases = vec![
             (
                 Query::with_columns(
                     vec![
@@ -2502,6 +2697,12 @@ mod test {
                     .map(ToString::to_string)
                     .collect(),
                 ),
+                Schema::with_fields(&[
+                    ("sum_field", DataType::Number),
+                    ("avg_field", DataType::Number),
+                    ("drilldown_field_1", DataType::Text),
+                    ("drilldown_field_2", DataType::Text),
+                ]),
                 concat!(
                     "SELECT ",
                     "sum({field_sum_field:Identifier})AS \"metric_sum_sum_field\",",
@@ -2583,6 +2784,12 @@ mod test {
                     .map(ToString::to_string)
                     .collect(),
                 ),
+                Schema::with_fields(&[
+                    ("field_1", DataType::Text),
+                    ("field_2", DataType::Text),
+                    ("field_3", DataType::Text),
+                    ("field_4", DataType::Text),
+                ]),
                 concat!(
                     "SELECT count()AS \"ordered_metric_2\",",
                     "{field_field_2:Identifier} AS \"ordered_drilldown_2\",",
@@ -2626,17 +2833,12 @@ mod test {
                         name: Some("drilldown_1".to_string()),
                         field: "field_1".to_string(),
                     }],
-                    vec![
-                        "doesn't_exist",
-                        "metric_2",
-                        "drilldown_1",
-                        "doesn't_exist_either",
-                        "metric_1",
-                    ]
-                    .iter()
-                    .map(ToString::to_string)
-                    .collect(),
+                    vec!["metric_2", "drilldown_1", "metric_1"]
+                        .iter()
+                        .map(ToString::to_string)
+                        .collect(),
                 ),
+                Schema::with_fields(&[("field_1", DataType::Text)]),
                 concat!(
                     "SELECT count()AS \"metric_2\",",
                     "{field_field_1:Identifier} AS \"drilldown_1\",",
@@ -2655,13 +2857,11 @@ mod test {
             ),
         ];
 
-        let schema = schema_1();
-
-        for (query, sql, params) in cases.iter() {
-            let ch_query = ClickhouseQuery::build(query, &schema);
+        for (query, schema, sql, params) in cases {
+            let ch_query = ClickhouseQuery::build(&validate(query, &schema).unwrap());
 
             assert_eq!(&ch_query.sql, sql);
-            assert_eq!(&ch_query.params, params);
+            assert_eq!(ch_query.params, params);
         }
     }
 }
