@@ -667,7 +667,7 @@ mod test {
 
         let source_kind = SourceKind::Schema { id: 1 };
 
-        let cases = [
+        let cases = vec![
             // totals in subquery
             (
                 Query {
@@ -1091,15 +1091,15 @@ mod test {
             ),
         ];
 
-        for (query, schema, errs) in cases.iter() {
+        for (query, schema, errs) in cases {
             let validation_errs =
-                validate(*query, &schema).expect_err("invalid query passed validation");
+                validate(query, &schema).expect_err("invalid query passed validation");
 
             // using just `assert` doesn't say much about the not contained
             // error
 
-            for err in errs {
-                if !validation_errs.contains(err) {
+            for err in errs.iter() {
+                if !validation_errs.contains(&err) {
                     panic!(
                         "validation error not found:\n{:#?}\nin\n{:#?}",
                         err, validation_errs
@@ -1139,7 +1139,7 @@ mod test {
 
     #[test]
     fn test_valid_query() {
-        let cases = [
+        let cases = vec![
             // minimal nested query
             (
                 Query {
@@ -1456,14 +1456,7 @@ mod test {
         ];
 
         for (query, schema) in cases.into_iter() {
-            let result = validate(*query, schema);
-
-            if result.is_err() {
-                panic!(
-                    "Expected valid query. Got errors: {:?}",
-                    result.unwrap_err()
-                );
-            }
+            validate(query, &schema).unwrap();
         }
     }
 }
