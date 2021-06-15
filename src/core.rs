@@ -42,13 +42,23 @@ impl Core {
         InnerCore { schemas, ch }.into()
     }
 
-    pub async fn run_query(&self, query: Query, schema_id: i64) -> Result<JsonValue> {
+    pub async fn run_query(
+        &self,
+        query: Query,
+        tenant_id: i64,
+        schema_id: i64,
+    ) -> Result<JsonValue> {
         // get the schema
         let schema = self
             .schemas
             .get(schema_id)
             .await?
             .ok_or_else(|| ValidationError::schema_not_found(schema_id))?;
+
+        // check that schema belongs to requesting tenant
+        if schema.tenant_id != tenant_id {
+            return Err(ValidationError::schema_not_found(schema_id).into());
+        }
 
         // validate the query
         let extended = validate(query, &schema)?;

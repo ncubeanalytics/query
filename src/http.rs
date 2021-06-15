@@ -17,6 +17,8 @@ use crate::config::Config;
 use crate::core::Core;
 use crate::error::{Error, ValidationError};
 
+const TENANT_HEADER: &str = "X-Tenant-Id";
+
 #[derive(Debug)]
 pub struct Server {
     close_server: oneshot::Sender<()>,
@@ -27,6 +29,8 @@ impl Server {
     pub async fn start(config: Arc<Config>, core: Core) -> Server {
         let query_filter = warp::post()
             .map(move || core.clone())
+            // TODO: adapt tenant id extraction after authentication is implemented
+            .and(warp::header::optional::<i64>(TENANT_HEADER))
             .and(warp::path!("query" / i64))
             // parse json in query_handler for easier error handling
             .and(warp::body::bytes())
@@ -52,13 +56,14 @@ impl Server {
 
     async fn query_handler(
         core: Core,
+        tenant_id: Option<i64>,
         schema_id: i64,
         body: Bytes,
     ) -> Result<impl warp::Reply, Rejection> {
         let query = serde_json::from_slice(&body).map_err(Error::from)?;
 
         Ok(core
-            .run_query(query, schema_id)
+            .run_query(query, tenant_id.unwrap_or(1), schema_id)
             .await
             .map(|res| res.dump())?)
     }
