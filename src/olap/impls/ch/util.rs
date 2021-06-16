@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 
-use serde_json::Value;
-
-use crate::parse::{Direction, Drilldown, Filter, FilterKind, Metric, MetricOp, Nulls, Sort};
+use crate::parse::{
+    Direction, Drilldown, Filter, FilterKind, FilterValue, Metric, MetricOp, Nulls, Sort,
+};
 use crate::schema::DataType;
 use crate::validate::{ExtendedQueries, ExtendedQuery, Fields};
 
@@ -610,7 +610,7 @@ impl ClickhouseQuery {
     fn add_comparison_filter(
         &mut self,
         filter: &Filter,
-        value: &Value,
+        value: &FilterValue,
         source_fields: &Fields,
         comparator: &str,
     ) {
@@ -811,10 +811,9 @@ impl ClickhouseQuery {
     /// Values differently.
     ///
     /// Clickhouse doesn't have actual booleans, it uses 0 and 1 instead.
-    fn value_string(value: &Value) -> String {
+    fn value_string(value: &FilterValue) -> String {
         match value {
-            Value::String(s) => s.clone(),
-            Value::Bool(b) => if *b { "1" } else { "0" }.to_string(),
+            FilterValue::Boolean(b) => if *b { "1" } else { "0" }.to_string(),
             _ => value.to_string(),
         }
     }
@@ -857,13 +856,13 @@ impl ClickhouseDataType {
     }
 }
 
-impl From<&Value> for ClickhouseDataType {
+impl From<&FilterValue> for ClickhouseDataType {
     /// Translate JSON type to Clickhouse data type.
-    fn from(value: &Value) -> ClickhouseDataType {
+    fn from(value: &FilterValue) -> ClickhouseDataType {
         match value {
-            Value::Bool(_) => ClickhouseDataType::Bool,
-            Value::Number(_) => ClickhouseDataType::Double,
-            Value::String(_) => ClickhouseDataType::Text,
+            FilterValue::Boolean(_) => ClickhouseDataType::Bool,
+            FilterValue::Number(_) => ClickhouseDataType::Double,
+            FilterValue::Text(_) => ClickhouseDataType::Text,
             // validation should make sure that no other Value variants go
             // through
             _ => ClickhouseDataType::Text,
@@ -1079,7 +1078,7 @@ mod test {
                     },
                     filters: vec![Filter {
                         field: Some("field_3".to_string()),
-                        kind: FilterKind::Equal(Value::Null),
+                        kind: FilterKind::Equal(FilterValue::Null),
                         negate: false,
                     }],
                 }]),
@@ -1389,7 +1388,7 @@ mod test {
                     vec![MetricOp::RowCount],
                     vec![Filter {
                         field: Some("test".to_string()),
-                        kind: FilterKind::Equal(Value::Null),
+                        kind: FilterKind::Equal(FilterValue::Null),
                         negate: false,
                     }],
                 ),
@@ -1413,7 +1412,7 @@ mod test {
                     vec![MetricOp::RowCount],
                     vec![Filter {
                         field: Some("test".to_string()),
-                        kind: FilterKind::Equal(Value::Null),
+                        kind: FilterKind::Equal(FilterValue::Null),
                         negate: true,
                     }],
                 ),
@@ -1792,7 +1791,7 @@ mod test {
                         },
                         Filter {
                             field: Some("test_2".to_string()),
-                            kind: FilterKind::Equal(Value::Null),
+                            kind: FilterKind::Equal(FilterValue::Null),
                             negate: true,
                         },
                     ],
@@ -1833,7 +1832,7 @@ mod test {
                             },
                             Filter {
                                 field: Some("test_2".to_string()),
-                                kind: FilterKind::Equal(Value::Null),
+                                kind: FilterKind::Equal(FilterValue::Null),
                                 negate: true,
                             },
                         ]),
@@ -1876,7 +1875,7 @@ mod test {
                             },
                             Filter {
                                 field: Some("test_2".to_string()),
-                                kind: FilterKind::Equal(Value::Null),
+                                kind: FilterKind::Equal(FilterValue::Null),
                                 negate: true,
                             },
                         ]),
@@ -1919,7 +1918,7 @@ mod test {
                             },
                             Filter {
                                 field: Some("test_2".to_string()),
-                                kind: FilterKind::Equal(Value::Null),
+                                kind: FilterKind::Equal(FilterValue::Null),
                                 negate: true,
                             },
                         ]),
@@ -1962,7 +1961,7 @@ mod test {
                             },
                             Filter {
                                 field: Some("test_2".to_string()),
-                                kind: FilterKind::Equal(Value::Null),
+                                kind: FilterKind::Equal(FilterValue::Null),
                                 negate: true,
                             },
                         ]),
@@ -2071,7 +2070,7 @@ mod test {
                                                 },
                                                 Filter {
                                                     field: Some("test_6".to_string()),
-                                                    kind: FilterKind::Equal(Value::Null),
+                                                    kind: FilterKind::Equal(FilterValue::Null),
                                                     negate: true,
                                                 },
                                                 Filter {
@@ -2091,7 +2090,7 @@ mod test {
                         },
                         Filter {
                             field: Some("test_7".to_string()),
-                            kind: FilterKind::Equal(Value::Null),
+                            kind: FilterKind::Equal(FilterValue::Null),
                             negate: false,
                         },
                     ],

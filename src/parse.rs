@@ -3,7 +3,6 @@
 use std::fmt;
 
 use serde::Deserialize;
-use serde_json::Value;
 
 #[derive(Debug, Deserialize)]
 #[cfg_attr(test, derive(PartialEq))]
@@ -136,13 +135,13 @@ pub struct Filter {
 pub enum FilterKind {
     And(Vec<Filter>),
     Or(Vec<Filter>),
-    Equal(Value),
-    In(Vec<Value>),
-    Lt(Value),
-    Lte(Value),
-    Gt(Value),
-    Gte(Value),
-    Range([Value; 2]),
+    Equal(FilterValue),
+    In(Vec<FilterValue>),
+    Lt(FilterValue),
+    Lte(FilterValue),
+    Gt(FilterValue),
+    Gte(FilterValue),
+    Range([FilterValue; 2]),
 }
 
 #[derive(Debug)]
@@ -224,6 +223,48 @@ impl<'de> Deserialize<'de> for FilterValue {
     }
 }
 
+impl fmt::Display for FilterValue {
+    /// Display the filter value as a string.
+    /// Booleans: "true"/"false";
+    /// Text: "the text";
+    /// Numbers: "-123.321"
+    /// Null: "NULL"
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        use FilterValue::*;
+
+        match self {
+            Boolean(boolean) => write!(f, "{}", boolean),
+            Text(text) => write!(f, "{}", text),
+            Number(number) => write!(f, "{}", number),
+            Null => write!(f, "NULL"),
+        }
+    }
+}
+
+impl From<i64> for FilterValue {
+    fn from(number: i64) -> FilterValue {
+        FilterValue::Number(number as f64)
+    }
+}
+
+impl From<f64> for FilterValue {
+    fn from(number: f64) -> FilterValue {
+        FilterValue::Number(number)
+    }
+}
+
+impl From<&str> for FilterValue {
+    fn from(text: &str) -> FilterValue {
+        FilterValue::Text(text.to_string())
+    }
+}
+
+impl From<bool> for FilterValue {
+    fn from(boolean: bool) -> FilterValue {
+        FilterValue::Boolean(boolean)
+    }
+}
+
 #[derive(Debug, Deserialize)]
 #[cfg_attr(test, derive(PartialEq))]
 pub struct Drilldown {
@@ -234,8 +275,6 @@ pub struct Drilldown {
 #[cfg(test)]
 mod test {
     use super::*;
-
-    use serde_json::json;
 
     #[test]
     fn test_parse_filter_value() {
@@ -267,7 +306,7 @@ mod test {
                     "negate": true
                 }
                 "#,
-                FilterKind::Equal(json!(20)),
+                FilterKind::Equal(20.into()),
                 true,
             ),
             (
@@ -277,7 +316,7 @@ mod test {
                     "in": [1,2,3]
                 }
                 "#,
-                FilterKind::In(vec![json!(1), json!(2), json!(3)]),
+                FilterKind::In(vec![1.into(), 2.into(), 3.into()]),
                 false,
             ),
             (
@@ -288,7 +327,7 @@ mod test {
                     "negate": false
                 }
                 "#,
-                FilterKind::Lt(json!(100)),
+                FilterKind::Lt(100.into()),
                 false,
             ),
             (
@@ -299,7 +338,7 @@ mod test {
                     "negate": true
                 }
                 "#,
-                FilterKind::Lte(json!(312)),
+                FilterKind::Lte(312.into()),
                 true,
             ),
             (
@@ -309,7 +348,7 @@ mod test {
                     "gt": 201
                 }
                 "#,
-                FilterKind::Gt(json!(201)),
+                FilterKind::Gt(201.into()),
                 false,
             ),
             (
@@ -319,7 +358,7 @@ mod test {
                     "gte": 333
                 }
                 "#,
-                FilterKind::Gte(json!(333)),
+                FilterKind::Gte(333.into()),
                 false,
             ),
             (
@@ -329,7 +368,7 @@ mod test {
                     "range": [1,5]
                 }
                 "#,
-                FilterKind::Range([json!(1), json!(5)]),
+                FilterKind::Range([1.into(), 5.into()]),
                 false,
             ),
         ];
@@ -420,17 +459,17 @@ mod test {
                     kind: FilterKind::And(vec![
                         Filter {
                             field: Some("gt_field".to_string()),
-                            kind: FilterKind::Gt(json!(1000)),
+                            kind: FilterKind::Gt(1000.into()),
                             negate: false,
                         },
                         Filter {
                             field: Some("lte_field".to_string()),
-                            kind: FilterKind::Lte(json!(2000)),
+                            kind: FilterKind::Lte(2000.into()),
                             negate: false,
                         },
                         Filter {
                             field: Some("range_field".to_string()),
-                            kind: FilterKind::Range([json!(200), json!(800)]),
+                            kind: FilterKind::Range([200.into(), 800.into()]),
                             negate: false,
                         },
                     ]),
@@ -457,12 +496,12 @@ mod test {
                     kind: FilterKind::Or(vec![
                         Filter {
                             field: Some("field_name".to_string()),
-                            kind: FilterKind::Lte(json!(1000)),
+                            kind: FilterKind::Lte(1000.into()),
                             negate: false,
                         },
                         Filter {
                             field: Some("field_name".to_string()),
-                            kind: FilterKind::Gt(json!(2000)),
+                            kind: FilterKind::Gt(2000.into()),
                             negate: false,
                         },
                     ]),
@@ -546,7 +585,7 @@ mod test {
                                 },
                                 Filter {
                                     field: Some("test_field".to_string()),
-                                    kind: FilterKind::Equal(json!("value")),
+                                    kind: FilterKind::Equal("value".into()),
                                     negate: false,
                                 },
                             ]),
@@ -560,12 +599,12 @@ mod test {
                                     kind: FilterKind::And(vec![
                                         Filter {
                                             field: Some("nested_and".to_string()),
-                                            kind: FilterKind::Equal(json!(null)),
+                                            kind: FilterKind::Equal(FilterValue::Null),
                                             negate: true,
                                         },
                                         Filter {
                                             field: Some("nested_and_2".to_string()),
-                                            kind: FilterKind::Equal(json!(null)),
+                                            kind: FilterKind::Equal(FilterValue::Null),
                                             negate: false,
                                         },
                                     ]),
@@ -573,7 +612,7 @@ mod test {
                                 },
                                 Filter {
                                     field: Some("or_nest".to_string()),
-                                    kind: FilterKind::Equal(json!(false)),
+                                    kind: FilterKind::Equal(false.into()),
                                     negate: false,
                                 },
                             ]),
@@ -581,7 +620,7 @@ mod test {
                         },
                         Filter {
                             field: Some("field_test".to_string()),
-                            kind: FilterKind::Lt(json!(20.3)),
+                            kind: FilterKind::Lt(20.3.into()),
                             negate: false,
                         },
                     ]),
@@ -898,12 +937,12 @@ mod test {
                     filters: vec![
                         Filter {
                             field: Some("name_of_field".to_string()),
-                            kind: FilterKind::Lte(json!(20)),
+                            kind: FilterKind::Lte(20.into()),
                             negate: false,
                         },
                         Filter {
                             field: Some("name_of_another_field".to_string()),
-                            kind: FilterKind::In(vec![json!(1), json!(2), json!(3)]),
+                            kind: FilterKind::In(vec![1.into(), 2.into(), 3.into()]),
                             negate: true,
                         },
                     ],
@@ -1044,17 +1083,17 @@ mod test {
                 filters: vec![
                     Filter {
                         field: Some("field_6".to_string()),
-                        kind: FilterKind::Gte(json!("2018-01-26T18:30:09Z")),
+                        kind: FilterKind::Gte("2018-01-26T18:30:09Z".into()),
                         negate: false,
                     },
                     Filter {
                         field: Some("field_6".to_string()),
-                        kind: FilterKind::Lt(json!("2022-01-26T18:30:09Z")),
+                        kind: FilterKind::Lt("2022-01-26T18:30:09Z".into()),
                         negate: false,
                     },
                     Filter {
                         field: Some("field_7".to_string()),
-                        kind: FilterKind::Equal(json!(100)),
+                        kind: FilterKind::Equal(100.into()),
                         negate: true,
                     },
                     Filter {
@@ -1062,12 +1101,12 @@ mod test {
                         kind: FilterKind::Or(vec![
                             Filter {
                                 field: Some("field_x".to_string()),
-                                kind: FilterKind::Equal(json!(20)),
+                                kind: FilterKind::Equal(20.into()),
                                 negate: false,
                             },
                             Filter {
                                 field: Some("field_x".to_string()),
-                                kind: FilterKind::Equal(json!(30)),
+                                kind: FilterKind::Equal(30.into()),
                                 negate: false,
                             },
                         ]),

@@ -109,6 +109,12 @@ impl FilterKind {
     }
 }
 
+impl FilterValue {
+    pub fn is_null(&self) -> bool {
+        matches!(self, FilterValue::Null)
+    }
+}
+
 impl Sort {
     /// Default sort name starts with `sort_` followed by field name, direction,
     /// `_nulls_` and `first/last`.

@@ -41,10 +41,9 @@ use std::fmt;
 
 use chrono::DateTime;
 use serde::Serialize;
-use serde_json::Value;
 
 use crate::error::{ValidationError, ValidationListResult, ValidationResult};
-use crate::parse::{Filter, FilterKind, MetricOp, Query, Sort};
+use crate::parse::{Filter, FilterKind, FilterValue, MetricOp, Query, Sort};
 use crate::schema::{DataType, Schema};
 
 /// Default query nested sources capacity.
@@ -581,7 +580,7 @@ fn validate_filter_field<'f>(
 
 fn validate_filter_value(
     field: &str,
-    value: &Value,
+    value: &FilterValue,
     kind: &FilterKind,
     data_type: DataType,
     source_kind: SourceKind,
@@ -590,11 +589,12 @@ fn validate_filter_value(
     if !value.is_null() {
         match (value, data_type) {
             // valid combinations
-            (Value::Number(_), DataType::Number)
-            | (Value::Bool(_), DataType::Boolean)
-            | (Value::String(_), DataType::Text) => {}
+            (FilterValue::Number(_), DataType::Number)
+            | (FilterValue::Boolean(_), DataType::Boolean)
+            | (FilterValue::Text(_), DataType::Text) => {}
+
             // numbers can also be sent as strings
-            (Value::String(s), DataType::Number) => {
+            (FilterValue::Text(s), DataType::Number) => {
                 if s.parse::<f64>().is_err() {
                     return Some(ValidationError::filter_value_type(
                         kind.as_str(),
@@ -604,8 +604,9 @@ fn validate_filter_value(
                     ));
                 }
             }
+
             // timestamp strings must be valid timestamps
-            (Value::String(s), DataType::Timestamp) => {
+            (FilterValue::Text(s), DataType::Timestamp) => {
                 if let Err(err) = DateTime::parse_from_rfc3339(s) {
                     return Some(ValidationError::filter_invalid_timestamp(
                         kind.as_str(),
@@ -616,6 +617,7 @@ fn validate_filter_value(
                     ));
                 }
             }
+
             // anything else is invalid
             _ => {
                 return Some(ValidationError::filter_value_type(
@@ -1256,22 +1258,22 @@ mod test {
                         },
                         Filter {
                             field: Some("text_field".to_string()),
-                            kind: FilterKind::Equal(Value::Null),
+                            kind: FilterKind::Equal(FilterValue::Null),
                             negate: false,
                         },
                         Filter {
                             field: Some("bool_field".to_string()),
-                            kind: FilterKind::Equal(Value::Null),
+                            kind: FilterKind::Equal(FilterValue::Null),
                             negate: false,
                         },
                         Filter {
                             field: Some("number_field".to_string()),
-                            kind: FilterKind::Equal(Value::Null),
+                            kind: FilterKind::Equal(FilterValue::Null),
                             negate: false,
                         },
                         Filter {
                             field: Some("timestamp_field".to_string()),
-                            kind: FilterKind::Equal(Value::Null),
+                            kind: FilterKind::Equal(FilterValue::Null),
                             negate: false,
                         },
                         Filter {
