@@ -129,7 +129,11 @@ impl From<&Schema> for SourceFields {
     }
 }
 
-pub fn validate(mut main_query: Query, schema: &Schema) -> ValidationListResult<ExtendedQueries> {
+/// Validates and extends a given query.
+pub fn validate_extend(
+    mut main_query: Query,
+    schema: &Schema,
+) -> ValidationListResult<ExtendedQueries> {
     // make a list of subqueries (excluding main query), innermost last
     let mut subqueries = Vec::with_capacity(DEF_SOURCE_CAP);
 
@@ -1095,7 +1099,7 @@ mod test {
 
         for (query, schema, errs) in cases {
             let validation_errs =
-                validate(query, &schema).expect_err("invalid query passed validation");
+                validate_extend(query, &schema).expect_err("invalid query passed validation");
 
             // using just `assert` doesn't say much about the not contained
             // error
@@ -1458,7 +1462,7 @@ mod test {
         ];
 
         for (query, schema) in cases.into_iter() {
-            validate(query, &schema).unwrap();
+            validate_extend(query, &schema).unwrap();
         }
     }
 }

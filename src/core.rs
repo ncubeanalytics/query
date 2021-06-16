@@ -11,7 +11,7 @@ use crate::error::{Result, ValidationError};
 use crate::olap::impls::ch::Clickhouse;
 use crate::parse::Query;
 use crate::schema::SchemaTracker;
-use crate::validate::validate;
+use crate::validate::validate_extend;
 
 /// Thread safe, cheap clone.
 #[derive(Debug, Clone)]
@@ -61,7 +61,7 @@ impl Core {
         }
 
         // validate the query
-        let extended = validate(query, &schema)?;
+        let extended = validate_extend(query, &schema)?;
 
         // run the query
         self.ch.run(&extended).await

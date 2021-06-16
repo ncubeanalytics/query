@@ -916,7 +916,7 @@ mod test {
     use crate::parse::Query;
     use crate::schema::Schema;
     use crate::test_util::*;
-    use crate::validate::validate;
+    use crate::validate::validate_extend;
 
     #[test]
     fn test_metrics_clickhouse_query() {
@@ -1060,7 +1060,7 @@ mod test {
         ];
 
         for (query, schema, sql, params) in cases {
-            let ch_query = ClickhouseQuery::build(&validate(query, &schema).unwrap());
+            let ch_query = ClickhouseQuery::build(&validate_extend(query, &schema).unwrap());
 
             assert_eq!(&ch_query.sql, sql);
             assert_eq!(ch_query.params, params);
@@ -1159,7 +1159,7 @@ mod test {
         ];
 
         for (query, schema, sql, params) in cases {
-            let ch_query = ClickhouseQuery::build(&validate(query, &schema).unwrap());
+            let ch_query = ClickhouseQuery::build(&validate_extend(query, &schema).unwrap());
 
             assert_eq!(&ch_query.sql, sql);
             assert_eq!(ch_query.params, params);
@@ -1316,7 +1316,7 @@ mod test {
         ];
 
         for (query, schema, sql, params) in cases {
-            let ch_query = ClickhouseQuery::build(&validate(query, &schema).unwrap());
+            let ch_query = ClickhouseQuery::build(&validate_extend(query, &schema).unwrap());
 
             assert_eq!(&ch_query.sql, sql);
             assert_eq!(ch_query.params, params);
@@ -2232,7 +2232,7 @@ mod test {
         ];
 
         for (query, schema, sql, params) in cases {
-            let ch_query = ClickhouseQuery::build(&validate(query, &schema).unwrap());
+            let ch_query = ClickhouseQuery::build(&validate_extend(query, &schema).unwrap());
 
             assert_eq!(&ch_query.sql, sql);
             assert_eq!(ch_query.params, params);
@@ -2490,7 +2490,7 @@ mod test {
         ];
 
         for (query, schema, sql, params) in cases {
-            let ch_query = ClickhouseQuery::build(&validate(query, &schema).unwrap());
+            let ch_query = ClickhouseQuery::build(&validate_extend(query, &schema).unwrap());
 
             assert_eq!(&ch_query.sql, sql);
             assert_eq!(ch_query.params, params);
@@ -2517,7 +2517,7 @@ mod test {
             .into_iter(),
         );
 
-        let ch_query = ClickhouseQuery::build(&validate(query, &schema).unwrap());
+        let ch_query = ClickhouseQuery::build(&validate_extend(query, &schema).unwrap());
 
         assert_eq!(ch_query.sql, sql);
         assert_eq!(ch_query.params, params);
@@ -2642,7 +2642,7 @@ mod test {
         let schema = schema_1();
 
         for (query, sql, params) in cases {
-            let ch_query = ClickhouseQuery::build(&validate(query, &schema).unwrap());
+            let ch_query = ClickhouseQuery::build(&validate_extend(query, &schema).unwrap());
 
             assert_eq!(&ch_query.sql, sql);
             assert_eq!(ch_query.params, params);
@@ -2857,7 +2857,7 @@ mod test {
         ];
 
         for (query, schema, sql, params) in cases {
-            let ch_query = ClickhouseQuery::build(&validate(query, &schema).unwrap());
+            let ch_query = ClickhouseQuery::build(&validate_extend(query, &schema).unwrap());
 
             assert_eq!(&ch_query.sql, sql);
             assert_eq!(ch_query.params, params);
