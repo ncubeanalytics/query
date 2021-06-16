@@ -1,5 +1,7 @@
 //! Parse a JSON query into structs.
 
+use std::fmt;
+
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -143,6 +145,85 @@ pub enum FilterKind {
     Range([Value; 2]),
 }
 
+#[derive(Debug)]
+#[cfg_attr(test, derive(PartialEq))]
+pub enum FilterValue {
+    Null,
+    Text(String),
+    Number(f64),
+    Boolean(bool),
+}
+
+impl<'de> Deserialize<'de> for FilterValue {
+    fn deserialize<D>(deserializer: D) -> Result<FilterValue, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        use serde::de::Visitor;
+
+        struct FilterValueVisitor;
+
+        impl<'de> Visitor<'de> for FilterValueVisitor {
+            type Value = FilterValue;
+
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                write!(f, "a valid JSON string, number or boolean value")
+            }
+
+            #[inline]
+            fn visit_str<E>(self, value: &str) -> Result<FilterValue, E> {
+                Ok(FilterValue::Text(value.to_string()))
+            }
+
+            #[inline]
+            fn visit_i64<E>(self, value: i64) -> Result<FilterValue, E>
+            where
+                E: serde::de::Error,
+            {
+                self.visit_f64(value as f64)
+            }
+
+            #[inline]
+            fn visit_u64<E>(self, value: u64) -> Result<FilterValue, E>
+            where
+                E: serde::de::Error,
+            {
+                self.visit_f64(value as f64)
+            }
+
+            #[inline]
+            fn visit_f64<E>(self, value: f64) -> Result<FilterValue, E> {
+                Ok(FilterValue::Number(value))
+            }
+
+            #[inline]
+            fn visit_bool<E>(self, value: bool) -> Result<FilterValue, E> {
+                Ok(FilterValue::Boolean(value))
+            }
+
+            #[inline]
+            fn visit_none<E>(self) -> Result<FilterValue, E> {
+                Ok(FilterValue::Null)
+            }
+
+            #[inline]
+            fn visit_some<D>(self, deserializer: D) -> Result<FilterValue, D::Error>
+            where
+                D: serde::Deserializer<'de>,
+            {
+                Deserialize::deserialize(deserializer)
+            }
+
+            #[inline]
+            fn visit_unit<E>(self) -> Result<FilterValue, E> {
+                Ok(FilterValue::Null)
+            }
+        }
+
+        deserializer.deserialize_any(FilterValueVisitor)
+    }
+}
+
 #[derive(Debug, Deserialize)]
 #[cfg_attr(test, derive(PartialEq))]
 pub struct Drilldown {
@@ -155,6 +236,25 @@ mod test {
     use super::*;
 
     use serde_json::json;
+
+    #[test]
+    fn test_parse_filter_value() {
+        let cases = [
+            ("null", FilterValue::Null),
+            ("1", FilterValue::Number(1.0)),
+            ("1.2", FilterValue::Number(1.2)),
+            ("-1", FilterValue::Number(-1.0)),
+            ("true", FilterValue::Boolean(true)),
+            ("false", FilterValue::Boolean(false)),
+            (r#""text""#, FilterValue::Text("text".to_string())),
+        ];
+
+        for (raw, value) in &cases {
+            let parsed: FilterValue = serde_json::from_str(raw).unwrap();
+
+            assert_eq!(&parsed, value);
+        }
+    }
 
     #[test]
     fn test_parse_filter() {
