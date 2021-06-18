@@ -1,0 +1,79 @@
+version: "3.8"
+
+networks:
+  test_net:
+    driver: bridge
+
+services:
+  zookeeper:
+    image: zookeeper:3.7
+
+    networks:
+      - test_net
+
+    logging:
+      driver: none
+
+  kafka:
+    image: bitnami/kafka:2.8.0
+
+    depends_on:
+      - zookeeper
+
+    networks:
+      - test_net
+
+    logging:
+      driver: none
+
+    environment:
+      - KAFKA_CFG_ZOOKEEPER_CONNECT=zookeeper:2181
+      - ALLOW_PLAINTEXT_LISTENER=yes
+
+  clickhouse:
+    image: yandex/clickhouse-server:21
+
+    networks:
+      - test_net
+
+    volumes:
+      - ${PWD}/dev_clickhouse_config.xml:/etc/clickhouse-server/config.d/test_clickhouse_config.xml
+
+    logging:
+      driver: none
+
+  query:
+    depends_on:
+      - kafka
+      - clickhouse
+
+    networks:
+      - test_net
+
+    image: ${QUERY_IMG:-ncube_query_test:latest}
+
+    build:
+      context: ..
+      dockerfile: test/Dockerfile.query
+
+    volumes:
+      - ${PWD}/test:/etc/query
+
+    environment:
+      - NCUBE_QUERY_CONFIG=/etc/query/query_test_config.toml
+      - RUST_LOG=query=debug
+
+  tests:
+    depends_on:
+      - kafka
+      - clickhouse
+      - query
+
+    image: ncube_query_integration_tests:latest
+
+    build:
+      context: .
+      dockerfile: Dockerfile.integration
+
+    environment:
+      - PY_COLORS=1

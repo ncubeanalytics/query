@@ -1,0 +1,17 @@
+FROM rust:1-buster
+WORKDIR /usr/src/query
+
+# copy only files needed to fetch deps
+COPY Cargo.* ./
+COPY vendor vendor
+
+# create empty main file to compile deps only
+RUN mkdir src && echo "fn main(){}" > src/main.rs
+
+RUN cargo build
+
+# copy everything else
+COPY . .
+RUN cargo build
+
+CMD ["cargo", "run"]

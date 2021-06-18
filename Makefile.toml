@@ -1,0 +1,39 @@
+[env]
+DOCKER_BUILDKIT = "1"
+COMPOSE_DOCKER_CLI_BUILD = "1"
+
+COMPOSE_TEST_FILE = "test/docker-compose.yml"
+
+COMPOSE_TEST_ARGS = """\
+    -f ${COMPOSE_TEST_FILE} \
+    up -V --exit-code-from tests"""
+
+[tasks.test-unit]
+command = "cargo"
+args = ["test", "--lib"]
+
+[tasks.test-integration-build]
+private = true
+command = "docker-compose"
+args = [
+    "@@split(COMPOSE_TEST_ARGS, )", "--build"
+]
+
+[tasks.test-integration-no-build]
+private = true
+command = "docker-compose"
+args = [
+    "@@split(COMPOSE_TEST_ARGS, )"
+]
+
+[tasks.test-integration]
+run_task = [
+    { name = "test-integration-build", condition = { env_not_set = ["QUERY_IMG"] } },
+    { name = "test-integration-no-build", condition = { env_set = ["QUERY_IMG"] } },
+]
+
+[tasks.test]
+clear = true # disable default cargo-make test task
+run_task = [
+    { name = ["test-unit", "test-integration"] }
+]

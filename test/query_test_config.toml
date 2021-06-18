@@ -1,0 +1,9 @@
+[kafka]
+servers = "kafka:9092"
+schemas_group_id = "query_api_integration_test"
+schemas_topic = "schemas"
+
+[clickhouse]
+host = "clickhouse"
+port = 8123
+database = "default"

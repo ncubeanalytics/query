@@ -1,0 +1,11 @@
+<!-- Config file used for the docker-compose clickhouse server service -->
+<yandex>
+    <logger>
+        <level>none</level>
+    </logger>
+
+    <max_concurrent_queries>300</max_concurrent_queries>
+
+    <!-- one hour -->
+    <keep_alive_timeout>3600</keep_alive_timeout>
+</yandex>
