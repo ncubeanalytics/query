@@ -16,10 +16,11 @@ pub struct Config {
 }
 
 impl CommonConfig for Config {
-    const ENV_CONFIG: &'static str = "NCUBE_QUERY_API_CONFIG";
+    const ENV_CONFIG: &'static str = "NCUBE_QUERY_CONFIG";
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(default)]
 pub struct KafkaConfig {
     pub servers: String,
     pub schemas_group_id: String,
@@ -30,6 +31,7 @@ pub struct KafkaConfig {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(default)]
 pub struct ClickhouseConfig {
     pub host: String,
     pub port: u16,
@@ -39,6 +41,7 @@ pub struct ClickhouseConfig {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(default)]
 pub struct HTTPConfig {
     pub address: SocketAddr,
 }
