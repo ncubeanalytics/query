@@ -1,6 +1,6 @@
 *
 !Cargo.toml
 !Cargo.lock
-!src
+!query_api
 !vendor
 **/target

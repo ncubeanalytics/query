@@ -2,11 +2,14 @@
 DOCKER_BUILDKIT = "1"
 COMPOSE_DOCKER_CLI_BUILD = "1"
 
-COMPOSE_TEST_FILE = "test/docker-compose.yml"
+API_TEST_COMPOSE_FILE = "test/docker-compose.query_api.yml"
 
 COMPOSE_TEST_ARGS = """\
-    -f ${COMPOSE_TEST_FILE} \
+    -f ${API_TEST_COMPOSE_FILE} \
     up -V --exit-code-from tests"""
+
+[config]
+default_to_workspace = false
 
 [tasks.test-unit]
 command = "cargo"

@@ -42,7 +42,7 @@ services:
     logging:
       driver: none
 
-  query:
+  query_api:
     depends_on:
       - kafka
       - clickhouse
@@ -54,20 +54,20 @@ services:
 
     build:
       context: ..
-      dockerfile: test/Dockerfile.query
+      dockerfile: test/Dockerfile.query_api
 
     volumes:
       - ${PWD}/test:/etc/query
 
     environment:
-      - NCUBE_QUERY_CONFIG=/etc/query/query_test_config.toml
+      - NCUBE_QUERY_CONFIG=/etc/query/query_api_test_config.toml
       - RUST_LOG=query=debug
 
   tests:
     depends_on:
       - kafka
       - clickhouse
-      - query
+      - query_api
 
     image: ncube_query_integration_tests:latest
 

@@ -3,15 +3,16 @@ WORKDIR /usr/src/query
 
 # copy only files needed to fetch deps
 COPY Cargo.* ./
+COPY query_api/Cargo.toml query_api/
+# create empty main file to compile deps only
+RUN mkdir query_api/src && echo "fn main(){}" > query_api/src/main.rs
+
 COPY vendor vendor
 
-# create empty main file to compile deps only
-RUN mkdir src && echo "fn main(){}" > src/main.rs
-
-RUN cargo build
+RUN cargo build -p query_api
 
 # copy everything else
 COPY . .
-RUN cargo build
+RUN cargo build -p query_api
 
 CMD ["cargo", "run"]

@@ -2,7 +2,7 @@ use tracing::{debug, info};
 
 use common::config::CommonConfig;
 
-use query::{Config, Result, Service};
+use query_api::{Config, Result, Service};
 
 #[cfg(unix)]
 use unix::*;
