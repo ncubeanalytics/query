@@ -11,9 +11,10 @@ use reqwest::{
 use tracing::error;
 use url::Url;
 
+use lib::parse::Query;
+
 use crate::config::Config;
 use crate::error::{Error, Result};
-use crate::parse::Query;
 use crate::validate::ExtendedQueries;
 
 mod util;

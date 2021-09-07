@@ -42,8 +42,9 @@ use std::fmt;
 use chrono::DateTime;
 use serde::Serialize;
 
+use lib::parse::{Filter, FilterKind, FilterValue, MetricOp, Query, Sort};
+
 use crate::error::{ValidationError, ValidationListResult, ValidationResult};
-use crate::parse::{Filter, FilterKind, FilterValue, MetricOp, Query, Sort};
 use crate::schema::{DataType, Schema};
 
 /// Default query nested sources capacity.
@@ -665,7 +666,7 @@ mod test {
 
     use crate::test_util::*;
 
-    use crate::parse::{Direction, Drilldown, Metric, Nulls};
+    use lib::parse::{Direction, Drilldown, Metric, Nulls};
 
     #[test]
     fn test_invalid_query() {

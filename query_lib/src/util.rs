@@ -384,14 +384,4 @@ pub mod test {
             assert_eq!(sort.default_name(), *name);
         }
     }
-
-    impl Metric {
-        pub fn with_op(op: MetricOp) -> Metric {
-            Metric {
-                op,
-                name: None,
-                filters: vec![],
-            }
-        }
-    }
 }

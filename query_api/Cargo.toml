@@ -29,5 +29,10 @@ features = ["rt", "rt-multi-thread", "sync", "macros", "signal"]
 version = "0.11.3"
 features = ["stream"]
 
+[dependencies.lib]
+path = "../query_lib"
+package = "query_lib"
+features = ["test_util"]
+
 [dependencies.common]
 path = "../vendor/common"

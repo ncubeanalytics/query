@@ -7,9 +7,10 @@ use std::sync::Arc;
 use json::JsonValue;
 use tracing::error;
 
+use lib::parse::Query;
+
 use crate::error::{Result, ValidationError};
 use crate::olap::impls::ch::Clickhouse;
-use crate::parse::Query;
 use crate::schema::SchemaTracker;
 use crate::validate::validate_extend;
 

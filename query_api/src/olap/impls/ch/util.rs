@@ -1,8 +1,9 @@
 use std::collections::HashMap;
 
-use crate::parse::{
+use lib::parse::{
     Direction, Drilldown, Filter, FilterKind, FilterValue, Metric, MetricOp, Nulls, Sort,
 };
+
 use crate::schema::DataType;
 use crate::validate::{ExtendedQueries, ExtendedQuery, Fields};
 
@@ -913,7 +914,8 @@ mod test {
 
     use std::iter::FromIterator;
 
-    use crate::parse::Query;
+    use lib::parse::Query;
+
     use crate::schema::Schema;
     use crate::test_util::*;
     use crate::validate::validate_extend;
