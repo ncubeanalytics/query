@@ -4,6 +4,7 @@ pub mod config;
 pub mod parse;
 pub mod schema;
 pub mod util;
+pub mod validate;
 
 #[cfg(feature = "test_util")]
 pub mod test_util {

@@ -4,9 +4,9 @@ use std::fmt;
 use chrono::format::ParseError as TimestampParseError;
 use serde::Serialize;
 
-use lib::schema::DataType;
+use crate::schema::DataType;
 
-use crate::validate::SourceKind;
+use super::SourceKind;
 
 pub type ValidationResult<T> = Result<T, ValidationError>;
 pub type ValidationListResult<T> = Result<T, Vec<ValidationError>>;
@@ -269,7 +269,6 @@ impl fmt::Display for ValidationError {
             SchemaNoRevisions { schema_id } => {
                 write!(f, "Schema with id {} has no revisions", schema_id)
             }
-
             NoMetrics => write!(f, "Query must contain at least 1 metric"),
             MetricFieldNotFound {
                 metric_name,
@@ -319,7 +318,6 @@ impl fmt::Display for ValidationError {
             MetricNoFields { metric_name } => {
                 write!(f, r#""{}" metric must have at least 1 field"#, metric_name)
             }
-
             MetricOpNotImplemented {
                 metric_name,
                 op_name,
@@ -328,7 +326,6 @@ impl fmt::Display for ValidationError {
                 r#""{}" metric operation "{}" is not yet supported"#,
                 metric_name, op_name
             ),
-
             QuantileOutsideRange {
                 metric_name,
                 fraction,
@@ -351,7 +348,6 @@ impl fmt::Display for ValidationError {
                 r#"Metric and drilldown names must be unique. "{}" used more than once"#,
                 name
             ),
-
             FilterCombinatorField {
                 filter_kind,
                 field_name,
@@ -360,17 +356,14 @@ impl fmt::Display for ValidationError {
                 r#"Filter combinator "{}" cannot have fields. Found field "{}""#,
                 filter_kind, field_name
             ),
-
             FilterCombinatorSize { filter_kind } => write!(
                 f,
                 r#"Filter combinator "{}" must contain at least 2 filters"#,
                 filter_kind
             ),
-
             FilterMissingField { filter_kind } => {
                 write!(f, r#""{}" filters must have a field"#, filter_kind)
             }
-
             FilterFieldNotFound {
                 filter_kind,
                 field_name,

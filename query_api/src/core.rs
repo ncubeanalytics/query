@@ -9,10 +9,10 @@ use tracing::error;
 
 use lib::parse::Query;
 use lib::schema::SchemaTracker;
+use lib::validate::{error::ValidationError, validate_extend};
 
-use crate::error::{Result, ValidationError};
+use crate::error::Result;
 use crate::olap::impls::ch::Clickhouse;
-use crate::validate::validate_extend;
 
 /// Thread safe, cheap clone.
 #[derive(Debug, Clone)]

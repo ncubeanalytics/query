@@ -8,13 +8,10 @@ use reqwest::{Error as ReqError, StatusCode};
 use serde_json::Error as SerdeJsonError;
 
 use lib::schema::error::Error as SchemaError;
+use lib::validate::error::*;
 
 use common::config::ConfigError;
 use common::logging::LoggingError;
-
-mod validation;
-
-pub use validation::*;
 
 pub type Result<T> = std::result::Result<T, Error>;
 

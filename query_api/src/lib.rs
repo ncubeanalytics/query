@@ -9,4 +9,3 @@ pub use service::Service;
 mod core;
 mod http;
 mod olap;
-mod validate;

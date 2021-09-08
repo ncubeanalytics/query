@@ -13,9 +13,11 @@ use warp::{
     Filter, Rejection,
 };
 
+use lib::validate::error::ValidationError;
+
 use crate::config::Config;
 use crate::core::Core;
-use crate::error::{Error, ValidationError};
+use crate::error::Error;
 
 const TENANT_HEADER: &str = "X-Tenant-Id";
 

@@ -42,10 +42,12 @@ use std::fmt;
 use chrono::DateTime;
 use serde::Serialize;
 
-use lib::parse::{Filter, FilterKind, FilterValue, MetricOp, Query, Sort};
-use lib::schema::{DataType, Schema};
+use crate::parse::{Filter, FilterKind, FilterValue, MetricOp, Query, Sort};
+use crate::schema::{DataType, Schema};
 
-use crate::error::{ValidationError, ValidationListResult, ValidationResult};
+pub mod error;
+
+use error::{ValidationError, ValidationListResult, ValidationResult};
 
 /// Default query nested sources capacity.
 const DEF_SOURCE_CAP: usize = 16;
@@ -664,8 +666,8 @@ fn validate_sort(sort_list: &[Sort], exposed: &SourceFields) -> Vec<ValidationEr
 mod test {
     use super::*;
 
-    use lib::parse::{Direction, Drilldown, Metric, Nulls};
-    use lib::test_util::*;
+    use crate::parse::{Direction, Drilldown, Metric, Nulls};
+    use crate::test_util::*;
 
     #[test]
     fn test_invalid_query() {

@@ -5,8 +5,7 @@ use lib::parse::{
 };
 
 use lib::schema::DataType;
-
-use crate::validate::{ExtendedQueries, ExtendedQuery, Fields};
+use lib::validate::{ExtendedQueries, ExtendedQuery, Fields};
 
 /// Default capacity for sql query String.
 const DEF_SQL_CAP: usize = 1024;
@@ -918,8 +917,7 @@ mod test {
     use lib::parse::Query;
     use lib::schema::Schema;
     use lib::test_util::*;
-
-    use crate::validate::validate_extend;
+    use lib::validate::validate_extend;
 
     #[test]
     fn test_metrics_clickhouse_query() {

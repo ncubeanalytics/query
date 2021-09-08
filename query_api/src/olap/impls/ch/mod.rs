@@ -12,10 +12,10 @@ use tracing::error;
 use url::Url;
 
 use lib::parse::Query;
+use lib::validate::ExtendedQueries;
 
 use crate::config::Config;
 use crate::error::{Error, Result};
-use crate::validate::ExtendedQueries;
 
 mod util;
 
