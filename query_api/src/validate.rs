@@ -664,9 +664,8 @@ fn validate_sort(sort_list: &[Sort], exposed: &SourceFields) -> Vec<ValidationEr
 mod test {
     use super::*;
 
-    use crate::test_util::*;
-
     use lib::parse::{Direction, Drilldown, Metric, Nulls};
+    use lib::test_util::*;
 
     #[test]
     fn test_invalid_query() {

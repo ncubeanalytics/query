@@ -915,9 +915,9 @@ mod test {
     use std::iter::FromIterator;
 
     use lib::parse::Query;
+    use lib::test_util::*;
 
     use crate::schema::Schema;
-    use crate::test_util::*;
     use crate::validate::validate_extend;
 
     #[test]
