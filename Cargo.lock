@@ -1567,6 +1567,7 @@ dependencies = [
 name = "query_lib"
 version = "0.1.0"
 dependencies = [
+ "rdkafka",
  "serde",
  "serde_json",
 ]

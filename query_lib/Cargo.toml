@@ -8,6 +8,7 @@ test_util = []
 
 [dependencies]
 serde_json = "1.0.64"
+rdkafka = "0.26.0"
 
 [dependencies.serde]
 version = "1.0.126"

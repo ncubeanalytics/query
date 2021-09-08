@@ -20,7 +20,8 @@ use tokio::{
 };
 use tracing::{debug, error, error_span, info, trace, warn};
 
-use crate::config::{KafkaConfig, SchemasKafkaConfig};
+use lib::config::{KafkaConfig, SchemasKafkaConfig};
+
 use crate::error::{Error, Result};
 
 const CHAN_CAP: usize = 512;
