@@ -17,7 +17,7 @@ impl Service {
         let config = Arc::new(config);
 
         // start schema tracker
-        let schemas = SchemaTracker::start(config.clone()).await?;
+        let schemas = SchemaTracker::start(config.kafka.clone(), config.schemas.clone()).await?;
 
         // create clickhouse client
         let ch = Clickhouse::new(config.clone())?;

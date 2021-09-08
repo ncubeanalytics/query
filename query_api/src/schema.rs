@@ -20,7 +20,7 @@ use tokio::{
 };
 use tracing::{debug, error, error_span, info, trace, warn};
 
-use crate::config::{Config, KafkaConfig};
+use crate::config::{KafkaConfig, SchemasKafkaConfig};
 use crate::error::{Error, Result};
 
 const CHAN_CAP: usize = 512;
@@ -131,6 +131,20 @@ impl fmt::Display for DataType {
     }
 }
 
+pub struct SchemaTrackerConfig {
+    kafka: KafkaConfig,
+    schemas_kafka: SchemasKafkaConfig,
+}
+
+impl From<(KafkaConfig, SchemasKafkaConfig)> for SchemaTrackerConfig {
+    fn from((kafka, schemas_kafka): (KafkaConfig, SchemasKafkaConfig)) -> SchemaTrackerConfig {
+        SchemaTrackerConfig {
+            kafka,
+            schemas_kafka,
+        }
+    }
+}
+
 /// Handler for task that handles in-memory schema definitions.
 #[derive(Debug)]
 pub struct SchemaTracker {
@@ -139,12 +153,15 @@ pub struct SchemaTracker {
 }
 
 impl SchemaTracker {
-    pub async fn start(config: Arc<Config>) -> Result<SchemaTracker> {
+    pub async fn start(
+        kafka: KafkaConfig,
+        schemas_kafka: SchemasKafkaConfig,
+    ) -> Result<SchemaTracker> {
         // create kafka schema definition consumer
         let mut consumer_config = ClientConfig::new();
 
-        consumer_config.set("bootstrap.servers", &config.kafka.servers);
-        consumer_config.set("group.id", &config.kafka.schemas_group_id);
+        consumer_config.set("bootstrap.servers", &kafka.servers);
+        consumer_config.set("group.id", &schemas_kafka.group_id);
 
         consumer_config.set("enable.auto.commit", "false");
 
@@ -158,7 +175,7 @@ impl SchemaTracker {
 
         // start task
         let handle = task::spawn(schema_tracker_task(
-            config,
+            SchemaTrackerConfig::from((kafka, schemas_kafka)),
             consumer,
             cmds_rx,
             startup_status_tx,
@@ -219,7 +236,7 @@ enum TaskCmd {
 /// Once all schemas are loaded a signal will be sent through the oneshot
 /// startup status channel.
 async fn schema_tracker_task(
-    config: Arc<Config>,
+    config: SchemaTrackerConfig,
     consumer: StreamConsumer,
     mut cmds_rx: mpsc::Receiver<TaskCmd>,
     startup_status_tx: oneshot::Sender<Result<()>>,
@@ -236,7 +253,7 @@ async fn schema_tracker_task(
 
     // get high watermarks for schema topic to know how many schema definitions
     // we need to consume
-    let (mut watermarks, assign_tpl) = match get_schemas_partitions(&consumer, &config.kafka) {
+    let (mut watermarks, assign_tpl) = match get_schemas_partitions(&consumer, &config) {
         Ok(p) => p,
         Err(err) => {
             error!(%err, "Error fetching schemas topic details");
@@ -347,14 +364,16 @@ async fn schema_tracker_task(
 /// topic partitions to use for consumer assignment.
 fn get_schemas_partitions(
     consumer: &StreamConsumer,
-    config: &KafkaConfig,
+    config: &SchemaTrackerConfig,
 ) -> Result<(HashMap<i32, i64>, TopicPartitionList)> {
-    let log_span = error_span!("get_schemas_watermarks", schemas_topic = %config.schemas_topic);
+    let log_span =
+        error_span!("get_schemas_watermarks", schemas_topic = %config.schemas_kafka.topic);
     let _span_guard = log_span.enter();
 
     debug!("Fetching watermarks for schema topic");
 
-    let metadata = consumer.fetch_metadata(Some(&config.schemas_topic), config.timeout)?;
+    let metadata =
+        consumer.fetch_metadata(Some(&config.schemas_kafka.topic), config.kafka.timeout)?;
     let partitions = match metadata.topics().first() {
         Some(topic) => topic.partitions(),
         None => {
@@ -374,8 +393,11 @@ fn get_schemas_partitions(
 
         trace!(%partition, "Fetching schemas topic partition watermarks");
 
-        let (low_watermark, high_watermark) =
-            consumer.fetch_watermarks(&config.schemas_topic, partition, config.timeout)?;
+        let (low_watermark, high_watermark) = consumer.fetch_watermarks(
+            &config.schemas_kafka.topic,
+            partition,
+            config.kafka.timeout,
+        )?;
 
         // high watermark is the offset of the last consumable message in a
         // partition +1;
@@ -386,7 +408,7 @@ fn get_schemas_partitions(
             watermarks.insert(partition, high_watermark);
         }
 
-        tpl.add_partition_offset(&config.schemas_topic, partition, Offset::Beginning)?;
+        tpl.add_partition_offset(&config.schemas_kafka.topic, partition, Offset::Beginning)?;
     }
 
     Ok((watermarks, tpl))

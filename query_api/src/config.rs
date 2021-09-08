@@ -11,6 +11,7 @@ use common::{config::CommonConfig, logging::LoggingConfig};
 pub struct Config {
     pub logging: LoggingConfig,
     pub kafka: KafkaConfig,
+    pub schemas: SchemasKafkaConfig,
     pub clickhouse: ClickhouseConfig,
     pub http: HTTPConfig,
 }
@@ -19,15 +20,20 @@ impl CommonConfig for Config {
     const ENV_CONFIG: &'static str = "NCUBE_QUERY_CONFIG";
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(default)]
 pub struct KafkaConfig {
     pub servers: String,
-    pub schemas_group_id: String,
-    pub schemas_topic: String,
     /// Timeout to use for Kafka broker interactions, in ms. 0 => never timeout
     #[serde(deserialize_with = "deserialize_kafka_timeout")]
     pub timeout: Timeout,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(default)]
+pub struct SchemasKafkaConfig {
+    pub group_id: String,
+    pub topic: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -50,10 +56,16 @@ impl Default for KafkaConfig {
     fn default() -> KafkaConfig {
         KafkaConfig {
             servers: "127.0.0.1:19092".to_string(),
-            schemas_group_id: "query_api".to_string(),
-            schemas_topic: "schemas".to_string(),
-
             timeout: Duration::from_secs(10).into(),
+        }
+    }
+}
+
+impl Default for SchemasKafkaConfig {
+    fn default() -> SchemasKafkaConfig {
+        SchemasKafkaConfig {
+            group_id: "query_api".to_string(),
+            topic: "schemas".to_string(),
         }
     }
 }
