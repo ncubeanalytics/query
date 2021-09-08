@@ -20,9 +20,11 @@ use tokio::{
 };
 use tracing::{debug, error, error_span, info, trace, warn};
 
-use lib::config::{KafkaConfig, SchemasKafkaConfig};
+use crate::config::{KafkaConfig, SchemasKafkaConfig};
 
-use crate::error::{Error, Result};
+pub mod error;
+
+use error::{Error, Result};
 
 const CHAN_CAP: usize = 512;
 
@@ -38,10 +40,10 @@ struct SchemaRaw {
 #[derive(Debug, Deserialize)]
 #[serde(from = "SchemaRaw")]
 pub struct Schema {
-    pub(crate) id: i64,
-    pub(crate) tenant_id: i64,
-    pub(crate) revisions: HashMap<u32, Revision>,
-    pub(crate) latest_revision: u32,
+    pub id: i64,
+    pub tenant_id: i64,
+    pub revisions: HashMap<u32, Revision>,
+    pub latest_revision: u32,
 }
 
 impl Schema {
@@ -84,8 +86,8 @@ struct RevisionRaw {
 #[derive(Debug, Deserialize)]
 #[serde(from = "RevisionRaw")]
 pub struct Revision {
-    pub(crate) revision: u32,
-    pub(crate) fields: HashMap<String, Field>,
+    pub revision: u32,
+    pub fields: HashMap<String, Field>,
 }
 
 impl From<RevisionRaw> for Revision {
@@ -105,9 +107,9 @@ impl From<RevisionRaw> for Revision {
 
 #[derive(Debug, Deserialize)]
 pub struct Field {
-    pub(crate) name: String,
-    pub(crate) data_type: DataType,
-    pub(crate) required: bool,
+    pub name: String,
+    pub data_type: DataType,
+    pub required: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
@@ -132,7 +134,7 @@ impl fmt::Display for DataType {
     }
 }
 
-pub struct SchemaTrackerConfig {
+struct SchemaTrackerConfig {
     kafka: KafkaConfig,
     schemas_kafka: SchemasKafkaConfig,
 }
@@ -196,7 +198,7 @@ impl SchemaTracker {
         self.task_cmds
             .send(TaskCmd::Stop)
             .await
-            .map_err(|_| Error::SchemasTaskClosed)?;
+            .map_err(|_| Error::TaskClosed)?;
 
         if let Err(err) = self.handle.await {
             error!(%err, "Error joining schema tracking task");
@@ -216,11 +218,11 @@ impl SchemaTracker {
                 response,
             })
             .await
-            .map_err(|_| Error::SchemasTaskClosed)?;
+            .map_err(|_| Error::TaskClosed)?;
 
         recv_response.await.map_err(|_| {
             // means that the task is somehow closed
-            Error::SchemasTaskClosed
+            Error::TaskClosed
         })
     }
 }

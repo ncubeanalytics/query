@@ -1,11 +1,12 @@
 use std::sync::Arc;
 
+use lib::schema::SchemaTracker;
+
 use crate::config::Config;
 use crate::core::Core;
 use crate::error::Result;
 use crate::http::Server;
 use crate::olap::impls::ch::Clickhouse;
-use crate::schema::SchemaTracker;
 
 pub struct Service {
     core: Core,

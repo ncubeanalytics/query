@@ -3,12 +3,11 @@ use std::fmt;
 use std::io::Error as IOError;
 
 use json::JsonError;
-use rdkafka::{
-    error::KafkaError,
-    message::{BorrowedMessage, Message},
-};
+use rdkafka::error::KafkaError;
 use reqwest::{Error as ReqError, StatusCode};
 use serde_json::Error as SerdeJsonError;
+
+use lib::schema::error::Error as SchemaError;
 
 use common::config::ConfigError;
 use common::logging::LoggingError;
@@ -27,11 +26,7 @@ pub enum Error {
     Kafka(KafkaError),
     SerdeJSON(SerdeJsonError),
     Json(JsonError),
-    KafkaMessageNoPayload {
-        topic: String,
-        partition: i32,
-        offset: i64,
-    },
+    Schema(SchemaError),
     /// Errors related to initializing clickhouse HTTP client.
     ClickhouseHttp {
         details: String,
@@ -45,24 +40,12 @@ pub enum Error {
     },
     Validation(ValidationError),
     ValidationList(Vec<ValidationError>),
-    SchemaStreamNone,
-    /// Used when the schema tracking task is closed before receiving a stop
-    /// command.
-    SchemasTaskClosed,
     /// Used when the list of extended queries does not contain at least 1 (the
     /// main) query.
     NoExtendedMainQuery,
 }
 
 impl Error {
-    pub fn no_payload(msg: &BorrowedMessage<'_>) -> Error {
-        Error::KafkaMessageNoPayload {
-            topic: msg.topic().to_string(),
-            partition: msg.partition(),
-            offset: msg.offset(),
-        }
-    }
-
     pub fn ch_http(details: &str) -> Error {
         Error::ClickhouseHttp {
             details: details.to_string(),
@@ -85,15 +68,7 @@ impl fmt::Display for Error {
             Kafka(e) => write!(f, "Kafka error: {}", e),
             SerdeJSON(e) => write!(f, "Error deserializing JSON with serde: {}", e),
             Json(e) => write!(f, "JSON Error: {}", e),
-            KafkaMessageNoPayload {
-                topic,
-                partition,
-                offset,
-            } => write!(
-                f,
-                "Kafka message from topic {}, partition {}, offset {} has no payload",
-                topic, partition, offset,
-            ),
+            Schema(e) => write!(f, "Schema tracker error: {}", e),
             ClickhouseHttp { details } => write!(f, "Clickhouse HTTP client error: {}", details),
             Reqwest(e) => write!(f, "Reqwest error: {}", e),
             BadClickhouseHttpQuery { status, details } => write!(
@@ -110,8 +85,6 @@ impl fmt::Display for Error {
                 Ok(())
             }
 
-            SchemaStreamNone => write!(f, "Schema definition stream returned None"),
-            SchemasTaskClosed => write!(f, "Schema tracking task stopped without a stop command"),
             NoExtendedMainQuery => write!(f, "Extended query list does not contain the main query"),
         }
     }
@@ -128,14 +101,12 @@ impl StdError for Error {
             Kafka(e) => Some(e),
             SerdeJSON(e) => Some(e),
             Json(e) => Some(e),
-            KafkaMessageNoPayload { .. } => None,
+            Schema(e) => Some(e),
             ClickhouseHttp { .. } => None,
             Reqwest(e) => Some(e),
             BadClickhouseHttpQuery { .. } => None,
             Validation(e) => Some(e),
             ValidationList(_) => None,
-            SchemaStreamNone => None,
-            SchemasTaskClosed => None,
             NoExtendedMainQuery => None,
         }
     }
@@ -174,6 +145,12 @@ impl From<SerdeJsonError> for Error {
 impl From<JsonError> for Error {
     fn from(e: JsonError) -> Error {
         Error::Json(e)
+    }
+}
+
+impl From<SchemaError> for Error {
+    fn from(e: SchemaError) -> Error {
+        Error::Schema(e)
     }
 }
 

@@ -9,7 +9,13 @@ test_util = []
 [dependencies]
 serde_json = "1.0.64"
 rdkafka = "0.26.0"
+futures = "0.3.15"
+tracing = "0.1.26"
 
 [dependencies.serde]
 version = "1.0.126"
 features = ["derive"]
+
+[dependencies.tokio]
+version = "1.11.0"
+features = ["sync", "macros"]

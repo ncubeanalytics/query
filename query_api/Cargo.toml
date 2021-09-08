@@ -22,7 +22,7 @@ version = "1.0.126"
 features = ["derive"]
 
 [dependencies.tokio]
-version = "1.7.0"
+version = "1.11.0"
 features = ["rt", "rt-multi-thread", "sync", "macros", "signal"]
 
 [dependencies.reqwest]

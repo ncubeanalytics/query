@@ -4,7 +4,8 @@ use std::fmt;
 use chrono::format::ParseError as TimestampParseError;
 use serde::Serialize;
 
-use crate::schema::DataType;
+use lib::schema::DataType;
+
 use crate::validate::SourceKind;
 
 pub type ValidationResult<T> = Result<T, ValidationError>;

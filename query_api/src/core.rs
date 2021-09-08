@@ -8,10 +8,10 @@ use json::JsonValue;
 use tracing::error;
 
 use lib::parse::Query;
+use lib::schema::SchemaTracker;
 
 use crate::error::{Result, ValidationError};
 use crate::olap::impls::ch::Clickhouse;
-use crate::schema::SchemaTracker;
 use crate::validate::validate_extend;
 
 /// Thread safe, cheap clone.

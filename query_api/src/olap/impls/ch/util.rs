@@ -4,7 +4,8 @@ use lib::parse::{
     Direction, Drilldown, Filter, FilterKind, FilterValue, Metric, MetricOp, Nulls, Sort,
 };
 
-use crate::schema::DataType;
+use lib::schema::DataType;
+
 use crate::validate::{ExtendedQueries, ExtendedQuery, Fields};
 
 /// Default capacity for sql query String.
@@ -915,9 +916,9 @@ mod test {
     use std::iter::FromIterator;
 
     use lib::parse::Query;
+    use lib::schema::Schema;
     use lib::test_util::*;
 
-    use crate::schema::Schema;
     use crate::validate::validate_extend;
 
     #[test]

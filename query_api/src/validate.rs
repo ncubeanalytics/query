@@ -43,9 +43,9 @@ use chrono::DateTime;
 use serde::Serialize;
 
 use lib::parse::{Filter, FilterKind, FilterValue, MetricOp, Query, Sort};
+use lib::schema::{DataType, Schema};
 
 use crate::error::{ValidationError, ValidationListResult, ValidationResult};
-use crate::schema::{DataType, Schema};
 
 /// Default query nested sources capacity.
 const DEF_SOURCE_CAP: usize = 16;
