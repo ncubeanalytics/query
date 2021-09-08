@@ -337,7 +337,7 @@ fn validate_metrics(
 
                 for field in fields.iter() {
                     errs.extend(validate_number_field_metric(
-                        &source_fields,
+                        source_fields,
                         &metric_name,
                         field,
                     ));
@@ -367,7 +367,7 @@ fn validate_metrics(
 
             MetricOp::Avg { field } => {
                 errs.extend(validate_number_field_metric(
-                    &source_fields,
+                    source_fields,
                     &metric_name,
                     field,
                 ));
@@ -489,7 +489,7 @@ fn validate_filters(filters: &[Filter], source_fields: &SourceFields) -> Vec<Val
                 if let Some(field) = &filter.field {
                     errs.push(ValidationError::filter_combinator_field(
                         filter.kind.as_str(),
-                        &field,
+                        field,
                     ));
                 }
 
@@ -501,7 +501,7 @@ fn validate_filters(filters: &[Filter], source_fields: &SourceFields) -> Vec<Val
                 }
 
                 // subfilters must be valid as well
-                errs.append(&mut validate_filters(&subfilters, source_fields));
+                errs.append(&mut validate_filters(subfilters, source_fields));
             }
 
             FilterKind::Equal(value)
@@ -603,7 +603,7 @@ fn validate_filter_value(
                 if s.parse::<f64>().is_err() {
                     return Some(ValidationError::filter_value_type(
                         kind.as_str(),
-                        &field,
+                        field,
                         data_type,
                         source_kind,
                     ));
@@ -615,8 +615,8 @@ fn validate_filter_value(
                 if let Err(err) = DateTime::parse_from_rfc3339(s) {
                     return Some(ValidationError::filter_invalid_timestamp(
                         kind.as_str(),
-                        &field,
-                        &s,
+                        field,
+                        s,
                         err,
                         source_kind,
                     ));
@@ -627,7 +627,7 @@ fn validate_filter_value(
             _ => {
                 return Some(ValidationError::filter_value_type(
                     kind.as_str(),
-                    &field,
+                    field,
                     data_type,
                     source_kind,
                 ));

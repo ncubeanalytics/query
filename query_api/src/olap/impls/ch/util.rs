@@ -243,7 +243,7 @@ impl ClickhouseQuery {
         match &metric.op {
             Sum { fields } => {
                 self.add_agg_fn_name(metric, "sum");
-                self.add_metric_fields(&fields, '+');
+                self.add_metric_fields(fields, '+');
             }
 
             Avg { field } => {
@@ -259,7 +259,7 @@ impl ClickhouseQuery {
             CountDistinct { fields } => {
                 self.add_agg_fn_name(metric, "count");
                 self.sql.push_str("distinct ");
-                self.add_metric_fields(&fields, ',');
+                self.add_metric_fields(fields, ',');
             }
 
             RowCount => {
@@ -448,11 +448,11 @@ impl ClickhouseQuery {
     fn add_filter(&mut self, filter: &Filter, source_fields: &Fields) {
         match &filter.kind {
             FilterKind::And(filters) => {
-                self.add_combinator_filter(filter, &filters, source_fields, FilterSeparator::And);
+                self.add_combinator_filter(filter, filters, source_fields, FilterSeparator::And);
             }
 
             FilterKind::Or(filters) => {
-                self.add_combinator_filter(filter, &filters, source_fields, FilterSeparator::Or);
+                self.add_combinator_filter(filter, filters, source_fields, FilterSeparator::Or);
             }
 
             FilterKind::Equal(value) => {
@@ -540,19 +540,19 @@ impl ClickhouseQuery {
             }
 
             FilterKind::Lt(value) => {
-                self.add_comparison_filter(filter, &value, source_fields, "<");
+                self.add_comparison_filter(filter, value, source_fields, "<");
             }
 
             FilterKind::Lte(value) => {
-                self.add_comparison_filter(filter, &value, source_fields, "<=");
+                self.add_comparison_filter(filter, value, source_fields, "<=");
             }
 
             FilterKind::Gt(value) => {
-                self.add_comparison_filter(filter, &value, source_fields, ">");
+                self.add_comparison_filter(filter, value, source_fields, ">");
             }
 
             FilterKind::Gte(value) => {
-                self.add_comparison_filter(filter, &value, source_fields, ">=");
+                self.add_comparison_filter(filter, value, source_fields, ">=");
             }
 
             FilterKind::Range([low_value, high_value]) => {
@@ -759,7 +759,7 @@ impl ClickhouseQuery {
 
         // add {param_name:param_data_type} to the sql string
         self.sql.push('{');
-        self.sql.push_str(&name);
+        self.sql.push_str(name);
         self.sql.push(':');
         self.sql.push_str(data_type.as_str());
         self.sql.push('}');

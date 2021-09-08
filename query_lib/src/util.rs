@@ -17,7 +17,7 @@ impl Metric {
         let mut name = String::with_capacity(DEF_NAME_CAP);
 
         name.push_str("metric_");
-        name.push_str(&self.op.name());
+        name.push_str(self.op.name());
         name.push('_');
 
         for field in self.op.fields() {
@@ -77,7 +77,7 @@ impl Filter {
         name.push_str("filter_");
 
         if let Some(field) = &self.field {
-            name.push_str(&field);
+            name.push_str(field);
             name.push('_');
         }
 
