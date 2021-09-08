@@ -1,5 +1,6 @@
 [workspace]
 members = [
     "query_lib",
-    "query_api"
+    "query_api",
+    "subscription_api"
 ]
