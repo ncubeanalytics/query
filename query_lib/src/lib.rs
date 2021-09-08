@@ -1,3 +1,5 @@
+//! Library containing reusable query types and logic for query services.
+
 pub mod parse;
 pub mod util;
 
