@@ -9,7 +9,6 @@ pub mod validate;
 #[cfg(feature = "test_util")]
 pub mod test_util {
     use std::collections::HashMap;
-    use std::iter::FromIterator;
 
     use crate::parse::{Drilldown, Filter, Metric, MetricOp, Query, Sort};
     use crate::schema::{DataType, Field, Revision, Schema};
@@ -124,7 +123,9 @@ pub mod test_util {
             Schema {
                 id: 1,
                 tenant_id: 1,
-                revisions: HashMap::from_iter(vec![(1, Revision::with_fields(fields))].into_iter()),
+                revisions: vec![(1, Revision::with_fields(fields))]
+                    .into_iter()
+                    .collect(),
                 latest_revision: 1,
             }
         }
