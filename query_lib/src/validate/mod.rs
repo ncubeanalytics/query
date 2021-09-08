@@ -42,7 +42,7 @@ use std::fmt;
 use chrono::DateTime;
 use serde::Serialize;
 
-use crate::parse::{Filter, FilterKind, FilterValue, MetricOp, Query, Sort};
+use crate::parse::query::{Filter, FilterKind, FilterValue, MetricOp, Query, Sort};
 use crate::schema::{DataType, Schema};
 
 pub mod error;
@@ -666,7 +666,7 @@ fn validate_sort(sort_list: &[Sort], exposed: &SourceFields) -> Vec<ValidationEr
 mod test {
     use super::*;
 
-    use crate::parse::{Direction, Drilldown, Metric, Nulls};
+    use crate::parse::query::{Direction, Drilldown, Metric, Nulls};
     use crate::test_util::*;
 
     #[test]

@@ -10,7 +10,7 @@ pub mod validate;
 pub mod test_util {
     use std::collections::HashMap;
 
-    use crate::parse::{Drilldown, Filter, Metric, MetricOp, Query, Sort};
+    use crate::parse::query::{Drilldown, Filter, Metric, MetricOp, Query, Sort};
     use crate::schema::{DataType, Field, Revision, Schema};
 
     impl Drilldown {
