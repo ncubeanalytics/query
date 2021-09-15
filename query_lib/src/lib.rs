@@ -3,6 +3,7 @@
 pub mod config;
 pub mod query;
 pub mod schema;
+pub mod subscription;
 pub mod util;
 pub mod validate;
 
