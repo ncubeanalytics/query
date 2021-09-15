@@ -1,7 +1,7 @@
 //! Library containing reusable query types and logic for query services.
 
 pub mod config;
-pub mod parse;
+pub mod query;
 pub mod schema;
 pub mod util;
 pub mod validate;
@@ -10,7 +10,7 @@ pub mod validate;
 pub mod test_util {
     use std::collections::HashMap;
 
-    use crate::parse::query::{Drilldown, Filter, Metric, MetricOp, Query, Sort};
+    use crate::query::{Drilldown, Filter, Metric, MetricOp, Query, Sort};
     use crate::schema::{DataType, Field, Revision, Schema};
 
     impl Drilldown {

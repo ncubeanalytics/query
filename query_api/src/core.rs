@@ -7,7 +7,7 @@ use std::sync::Arc;
 use json::JsonValue;
 use tracing::error;
 
-use lib::parse::query::Query;
+use lib::query::Query;
 use lib::schema::SchemaTracker;
 use lib::validate::{error::ValidationError, validate_extend};
 

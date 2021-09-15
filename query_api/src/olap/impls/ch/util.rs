@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use lib::parse::query::{
+use lib::query::{
     Direction, Drilldown, Filter, FilterKind, FilterValue, Metric, MetricOp, Nulls, Sort,
 };
 
@@ -914,7 +914,7 @@ mod test {
 
     use std::iter::FromIterator;
 
-    use lib::parse::query::Query;
+    use lib::query::Query;
     use lib::schema::Schema;
     use lib::test_util::*;
     use lib::validate::validate_extend;
