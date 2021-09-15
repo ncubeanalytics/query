@@ -468,7 +468,7 @@ fn validate_number_field_metric(
     }
 }
 
-fn validate_filters(filters: &[Filter], source_fields: &SourceFields) -> Vec<ValidationError> {
+pub fn validate_filters(filters: &[Filter], source_fields: &SourceFields) -> Vec<ValidationError> {
     // rules:
     // * combinator filters (AND/OR) must not have a field
     // * combinator filters must contain at least 2 filters

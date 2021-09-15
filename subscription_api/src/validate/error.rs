@@ -4,19 +4,52 @@ use std::fmt;
 use lib::validate::error::ValidationError as LibValidationError;
 
 pub type ValidationResult<T> = Result<T, ValidationError>;
+pub type ValidationListResult<T> = Result<T, Vec<ValidationError>>;
 
 #[derive(Debug)]
 pub enum ValidationError {
     Lib(LibValidationError),
+    MetricsPresent,
+    DrilldownPresent,
+    SourcePresent,
+    SortPresent,
+    ColumnsPresent,
+    LimitPresent,
+    TotalsPresent,
 }
 
 impl fmt::Display for ValidationError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "TODO")
+        use ValidationError::*;
+
+        match self {
+            Lib(e) => write!(f, "{}", e),
+            MetricsPresent => present_error("Metrics"),
+            DrilldownPresent => present_error("Drilldown"),
+            SourcePresent => present_error("Source"),
+            SortPresnet => present_error("Sort"),
+            ColumnsPresent => present_error("Columns"),
+            LimitPresent => present_error("Limit"),
+            TotalsPresent => present_error("Totals"),
+        }
     }
 }
 
-impl StdError for ValidationError {}
+fn present_error(present_field: &str) -> fmt::Result {
+    write!(f, "{} not allowed in subscription queries")
+}
+
+impl StdError for ValidationError {
+    fn source(&self) -> Option<&(dyn StdError + 'static)> {
+        use ValidationError::*;
+
+        match self {
+            Lib(e) => Some(e),
+            MetricsPresent | DrilldownPresent | SourcePresent | SortPresent | ColumnsPresent
+            | LimitPresent | TotalsPresent => None,
+        }
+    }
+}
 
 impl From<LibValidationError> for ValidationError {
     fn from(e: LibValidationError) -> ValidationError {
