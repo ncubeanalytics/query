@@ -3,7 +3,7 @@
 
 use std::borrow::Cow;
 
-use crate::parse::query::*;
+use crate::query::*;
 
 /// Default metric default name capacity.
 const DEF_NAME_CAP: usize = 64;
