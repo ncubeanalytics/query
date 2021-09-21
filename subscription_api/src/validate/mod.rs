@@ -1,6 +1,6 @@
 use lib::query::Query;
 use lib::schema::Schema;
-use lib::validate::{validate_filters, SourceFields};
+use lib::validate::validate_filters;
 
 pub mod error;
 
@@ -18,7 +18,7 @@ pub fn validate_query(query: &Query, schema: &Schema) -> ValidationListResult<()
         errs.push(ValidationError::MetricsPresent);
     }
 
-    if !query.drilldown.isempty() {
+    if !query.drilldown.is_empty() {
         errs.push(ValidationError::DrilldownPresent);
     }
 
