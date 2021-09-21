@@ -6,7 +6,7 @@ use lib::validate::error::ValidationError as LibValidationError;
 pub type ValidationResult<T> = Result<T, ValidationError>;
 pub type ValidationListResult<T> = Result<T, Vec<ValidationError>>;
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub enum ValidationError {
     Lib(LibValidationError),
     MetricsPresent,

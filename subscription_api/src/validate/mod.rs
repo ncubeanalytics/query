@@ -66,3 +66,99 @@ fn ok_or_errs(errs: Vec<ValidationError>) -> ValidationListResult<()> {
         Err(errs)
     }
 }
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    use lib::query::{Direction, Drilldown, Filter, FilterKind, Metric, MetricOp, Nulls, Sort};
+    use lib::schema::{DataType, Schema};
+    use lib::test_util::*;
+    use lib::validate::error::ValidationError as LibValidationError;
+
+    #[test]
+    fn test_validate_query() {
+        let cases = vec![
+            (
+                Query {
+                    metrics: vec![],
+                    drilldown: vec![],
+                    source: None,
+                    sort: vec![],
+                    columns: vec![],
+                    limit: None,
+                    totals: false,
+                    filters: vec![],
+                },
+                schema_1(),
+                Ok(()),
+            ),
+            (
+                Query {
+                    metrics: vec![],
+                    drilldown: vec![],
+                    source: None,
+                    sort: vec![],
+                    columns: vec![],
+                    limit: None,
+                    totals: false,
+                    filters: vec![Filter {
+                        field: Some("filter_field".to_string()),
+                        kind: FilterKind::Lt(1.into()),
+                        negate: false,
+                    }],
+                },
+                Schema::with_fields(&[("filter_field", DataType::Number)]),
+                Ok(()),
+            ),
+            (
+                Query {
+                    metrics: vec![Metric::with_op(MetricOp::RowCount)],
+                    drilldown: vec![Drilldown::with_field("drilldown_test")],
+                    source: Some(Box::new(Query::with_metric_ops(vec![MetricOp::RowCount]))),
+                    sort: vec![Sort {
+                        field: "sort_test".to_string(),
+                        direction: Direction::default(),
+                        nulls: Nulls::default(),
+                    }],
+                    columns: vec!["columns_test".to_string()],
+                    limit: Some(4),
+                    totals: true,
+                    filters: vec![Filter {
+                        field: None,
+                        kind: FilterKind::Lt(1.into()),
+                        negate: false,
+                    }],
+                },
+                schema_1(),
+                Err(vec![
+                    ValidationError::MetricsPresent,
+                    ValidationError::DrilldownPresent,
+                    ValidationError::SourcePresent,
+                    ValidationError::SortPresent,
+                    ValidationError::ColumnsPresent,
+                    ValidationError::LimitPresent,
+                    ValidationError::TotalsPresent,
+                    ValidationError::Lib(LibValidationError::filter_missing_field("lt")),
+                ]),
+            ),
+        ];
+
+        for (query, schema, result) in cases.into_iter() {
+            let validation_result = validate_query(&query, &schema);
+
+            match result {
+                Ok(()) => assert!(validation_result.is_ok()),
+                Err(errs) => {
+                    let validation_errs = validation_result.unwrap_err();
+
+                    assert_eq!(validation_errs.len(), errs.len());
+
+                    for err in errs.iter() {
+                        assert!(validation_errs.contains(err));
+                    }
+                }
+            }
+        }
+    }
+}
