@@ -1,16 +1,16 @@
 //! Parse a JSON query subscription into structs.
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 use crate::query::Query;
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize)]
 pub struct Subscription {
     pub query: Query,
     pub delivery: Delivery,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[serde(tag = "type")]
 pub enum Delivery {
