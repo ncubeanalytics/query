@@ -24,19 +24,19 @@ impl fmt::Display for ValidationError {
 
         match self {
             Lib(e) => write!(f, "{}", e),
-            MetricsPresent => present_error("Metrics"),
-            DrilldownPresent => present_error("Drilldown"),
-            SourcePresent => present_error("Source"),
-            SortPresnet => present_error("Sort"),
-            ColumnsPresent => present_error("Columns"),
-            LimitPresent => present_error("Limit"),
-            TotalsPresent => present_error("Totals"),
+            MetricsPresent => present_error(f, "Metrics"),
+            DrilldownPresent => present_error(f, "Drilldown"),
+            SourcePresent => present_error(f, "Source"),
+            SortPresnet => present_error(f, "Sort"),
+            ColumnsPresent => present_error(f, "Columns"),
+            LimitPresent => present_error(f, "Limit"),
+            TotalsPresent => present_error(f, "Totals"),
         }
     }
 }
 
-fn present_error(present_field: &str) -> fmt::Result {
-    write!(f, "{} not allowed in subscription queries")
+fn present_error(f: &mut fmt::Formatter<'_>, present_field: &str) -> fmt::Result {
+    write!(f, "{} not allowed in subscription queries", present_field)
 }
 
 impl StdError for ValidationError {

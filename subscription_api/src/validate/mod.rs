@@ -43,13 +43,18 @@ pub fn validate_query(query: &Query, schema: &Schema) -> ValidationListResult<()
     }
 
     // filters, if any, must be valid
-    if filters.is_empty() {
+    if query.filters.is_empty() {
         return ok_or_errs(errs);
     }
 
     let fields = schema.into();
 
-    errs.append(&mut validate_filters(&query.filters, fields));
+    errs.append(
+        &mut validate_filters(&query.filters, &fields)
+            .into_iter()
+            .map(ValidationError::from)
+            .collect(),
+    );
 
     ok_or_errs(errs)
 }

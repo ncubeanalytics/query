@@ -12,6 +12,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 pub enum Error {
     Schema(SchemaError),
     Validation(ValidationError),
+    ValidationList(Vec<ValidationError>),
 }
 
 impl fmt::Display for Error {
@@ -37,5 +38,11 @@ impl From<ValidationError> for Error {
 impl From<LibValidationError> for Error {
     fn from(e: LibValidationError) -> Error {
         Error::Validation(e.into())
+    }
+}
+
+impl From<Vec<ValidationError>> for Error {
+    fn from(e: Vec<ValidationError>) -> Error {
+        Error::ValidationList(e)
     }
 }
