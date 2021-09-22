@@ -11,3 +11,6 @@ features = ["derive"]
 path = "../query_lib"
 package = "query_lib"
 features = ["test_util"]
+
+[dependencies.common]
+path = "../vendor/common"
