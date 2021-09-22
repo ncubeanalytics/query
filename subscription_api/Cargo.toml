@@ -3,6 +3,10 @@ name = "subscription_api"
 version = "0.1.0"
 edition = "2018"
 
+[dependencies.serde]
+version = "1.0.126"
+features = ["derive"]
+
 [dependencies.lib]
 path = "../query_lib"
 package = "query_lib"
