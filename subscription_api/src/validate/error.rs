@@ -27,7 +27,7 @@ impl fmt::Display for ValidationError {
             MetricsPresent => present_error(f, "Metrics"),
             DrilldownPresent => present_error(f, "Drilldown"),
             SourcePresent => present_error(f, "Source"),
-            SortPresnet => present_error(f, "Sort"),
+            SortPresent => present_error(f, "Sort"),
             ColumnsPresent => present_error(f, "Columns"),
             LimitPresent => present_error(f, "Limit"),
             TotalsPresent => present_error(f, "Totals"),
