@@ -17,7 +17,7 @@ pub struct Config {
 }
 
 impl CommonConfig for Config {
-    const ENV_CONFIG: &'static str = "NCUBE_QUERY_CONFIG";
+    const ENV_CONFIG: &'static str = "NCUBE_QUERY_API_CONFIG";
 }
 
 #[derive(Debug, Deserialize)]
