@@ -3,6 +3,11 @@ name = "subscription_api"
 version = "0.1.0"
 edition = "2018"
 
+[dependencies]
+warp = "0.3.1"
+tokio = "1.7.0"
+tracing = "0.1.26"
+
 [dependencies.serde]
 version = "1.0.126"
 features = ["derive"]
