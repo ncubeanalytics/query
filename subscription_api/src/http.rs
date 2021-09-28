@@ -2,15 +2,18 @@
 
 use std::sync::Arc;
 
+use serde::{Serialize, Serializer};
 use tokio::{sync::oneshot, task, task::JoinHandle};
 use tracing::{error, info};
-use warp::{Filter, Rejection};
+use warp::{filters::body::BodyDeserializeError as DeserializeError, Filter, Rejection};
 
 use lib::subscription::Subscription;
+use lib::validate::error::ValidationError as LibValidationError;
 
 use crate::config::Config;
 use crate::core::Core;
 use crate::error::Error;
+use crate::validate::error::ValidationError;
 
 #[derive(Debug)]
 pub struct Server {
@@ -89,9 +92,47 @@ impl Server {
         Ok(core.remove(tenant_id, subscription_id).await?)
     }
 
-    async fn handle_error(err: Rejection) -> Result<impl warp::Reply, Rejection> {
-        // TODO
-        Ok("hi")
+    async fn handle_error(
+        err: Rejection,
+    ) -> Result<warp::reply::WithStatus<warp::reply::Json>, Rejection> {
+        if let Some(err) = err.find::<Error>() {
+            let (status_code, body) = match err {
+                Error::Config(_) | Error::Logging(_) | Error::IO(_) | Error::Schema(_) => {
+                    error!(%err, "Encountered internal error");
+
+                    (
+                        warp::http::StatusCode::INTERNAL_SERVER_ERROR,
+                        warp::reply::json(&ApiErrors::internal()),
+                    )
+                }
+                Error::Validation(
+                    err @ ValidationError::Lib(LibValidationError::SchemaNotFound { .. }),
+                ) => (
+                    warp::http::StatusCode::NOT_FOUND,
+                    warp::reply::json(&ApiErrors::validation(err)),
+                ),
+                Error::Validation(err) => (
+                    warp::http::StatusCode::BAD_REQUEST,
+                    warp::reply::json(&ApiErrors::validation(err)),
+                ),
+                Error::ValidationList(errs) => (
+                    warp::http::StatusCode::BAD_REQUEST,
+                    warp::reply::json(&ApiErrors::validation_list(errs)),
+                ),
+            };
+
+            return Ok(warp::reply::with_status(body, status_code));
+        }
+
+        // return JSON on parsing errors
+        if let Some(err) = err.find::<DeserializeError>() {
+            return Ok(warp::reply::with_status(
+                warp::reply::json(&ApiErrors::from(err)),
+                warp::http::StatusCode::BAD_REQUEST,
+            ));
+        }
+
+        Err(err)
     }
 
     pub async fn stop(self) {
@@ -111,4 +152,98 @@ impl Server {
     }
 }
 
+// ERROR HANDLING TYPES
+
 impl warp::reject::Reject for Error {}
+
+#[derive(Debug, Serialize)]
+struct ApiErrors<E> {
+    errors: Vec<E>,
+}
+
+impl<'v> ApiErrors<ApiValidationError<'v>> {
+    fn validation(error: &ValidationError) -> ApiErrors<ApiValidationError> {
+        ApiErrors {
+            errors: vec![error.into()],
+        }
+    }
+
+    fn validation_list(errors: &[ValidationError]) -> ApiErrors<ApiValidationError> {
+        ApiErrors {
+            errors: errors.iter().map(ApiValidationError::from).collect(),
+        }
+    }
+}
+
+impl ApiErrors<ApiError> {
+    fn internal() -> ApiErrors<ApiError> {
+        ApiErrors {
+            errors: vec![ApiError::internal()],
+        }
+    }
+}
+
+impl From<&DeserializeError> for ApiErrors<ApiError> {
+    fn from(e: &DeserializeError) -> ApiErrors<ApiError> {
+        ApiErrors {
+            errors: vec![ApiError::from(e)],
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+struct ApiError {
+    error: &'static str,
+    description: String,
+}
+
+impl ApiError {
+    fn internal() -> ApiError {
+        ApiError {
+            error: "internal_server_error",
+            description: "Internal server error".to_string(),
+        }
+    }
+}
+
+impl From<&DeserializeError> for ApiError {
+    fn from(e: &DeserializeError) -> ApiError {
+        ApiError {
+            error: "parse_json",
+            description: e.to_string(),
+        }
+    }
+}
+
+/// Wrap a validation error to make it human friendly.
+/// `description` will be the display string of the error.
+/// When serializing, non-lib errors will be skipped.
+#[derive(Debug, Serialize)]
+struct ApiValidationError<'v> {
+    description: String,
+    #[serde(flatten, serialize_with = "serialize_validation_error")]
+    err: &'v ValidationError,
+}
+
+impl<'v> From<&'v ValidationError> for ApiValidationError<'v> {
+    fn from(err: &'v ValidationError) -> ApiValidationError<'v> {
+        ApiValidationError {
+            description: err.to_string(),
+            err,
+        }
+    }
+}
+
+/// Custom validation error serialization to remove the extra "Lib" layer.
+fn serialize_validation_error<S>(err: &ValidationError, serializer: S) -> Result<S::Ok, S::Error>
+where
+    S: Serializer,
+{
+    use ValidationError::*;
+
+    match err {
+        Lib(e) => e.serialize(serializer),
+        MetricsPresent | DrilldownPresent | SourcePresent | SortPresent | ColumnsPresent
+        | LimitPresent | TotalsPresent => err.serialize(serializer),
+    }
+}
