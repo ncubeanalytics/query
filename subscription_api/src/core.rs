@@ -31,7 +31,7 @@ pub struct Core(Arc<InnerCore>);
 
 #[derive(Debug)]
 pub struct InnerCore {
-    schemas: SchemaTracker,
+    schemas: Arc<SchemaTracker>,
     storage: StoragePlaceholder,
 }
 
@@ -50,7 +50,7 @@ impl From<InnerCore> for Core {
 }
 
 impl Core {
-    pub fn new(schemas: SchemaTracker, storage: StoragePlaceholder) -> Core {
+    pub fn new(schemas: Arc<SchemaTracker>, storage: StoragePlaceholder) -> Core {
         InnerCore { schemas, storage }.into()
     }
 
@@ -82,4 +82,7 @@ impl Core {
     pub async fn remove(&self, tenant_id: i64, subscription_id: u64) -> Result<Vec<u8>> {
         self.storage.remove(tenant_id, subscription_id)
     }
+
+    // just drop the core instance
+    pub fn stop(self) {}
 }

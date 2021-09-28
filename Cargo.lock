@@ -836,7 +836,7 @@ dependencies = [
  "http",
  "indexmap",
  "slab",
- "tokio 1.11.0",
+ "tokio 1.12.0",
  "tokio-util 0.6.5",
  "tracing",
 ]
@@ -953,7 +953,7 @@ dependencies = [
  "itoa",
  "pin-project 1.0.5",
  "socket2 0.4.0",
- "tokio 1.11.0",
+ "tokio 1.12.0",
  "tower-service",
  "tracing",
  "want",
@@ -968,7 +968,7 @@ dependencies = [
  "bytes 1.0.1",
  "hyper",
  "native-tls",
- "tokio 1.11.0",
+ "tokio 1.12.0",
  "tokio-native-tls",
 ]
 
@@ -1556,7 +1556,7 @@ dependencies = [
  "reqwest",
  "serde",
  "serde_json",
- "tokio 1.11.0",
+ "tokio 1.12.0",
  "tracing",
  "tracing-futures",
  "url",
@@ -1572,7 +1572,7 @@ dependencies = [
  "rdkafka",
  "serde",
  "serde_json",
- "tokio 1.11.0",
+ "tokio 1.12.0",
  "tracing",
 ]
 
@@ -1686,7 +1686,7 @@ dependencies = [
  "serde_derive",
  "serde_json",
  "slab",
- "tokio 1.11.0",
+ "tokio 1.12.0",
 ]
 
 [[package]]
@@ -1772,7 +1772,7 @@ dependencies = [
  "pin-project-lite 0.2.4",
  "serde",
  "serde_urlencoded",
- "tokio 1.11.0",
+ "tokio 1.12.0",
  "tokio-native-tls",
  "url",
  "wasm-bindgen",
@@ -2074,10 +2074,12 @@ checksum = "213701ba3370744dcd1a12960caa4843b3d68b4d1c0a5d575e0d65b2ee9d16c0"
 name = "subscription_api"
 version = "0.1.0"
 dependencies = [
+ "async-stream",
  "common",
+ "futures",
  "query_lib",
  "serde",
- "tokio 1.11.0",
+ "tokio 1.12.0",
  "tracing",
  "warp",
 ]
@@ -2231,9 +2233,9 @@ dependencies = [
 
 [[package]]
 name = "tokio"
-version = "1.11.0"
+version = "1.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b4efe6fc2395938c8155973d7be49fe8d03a843726e285e100a8a383cc0154ce"
+checksum = "c2c2416fdedca8443ae44b4527de1ea633af61d8f7169ffa6e72c5b53d24efcc"
 dependencies = [
  "autocfg",
  "bytes 1.0.1",
@@ -2266,7 +2268,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f7d995660bd2b7f8c1568414c1126076c13fbb725c40112dc0120b78eb9b717b"
 dependencies = [
  "native-tls",
- "tokio 1.11.0",
+ "tokio 1.12.0",
 ]
 
 [[package]]
@@ -2277,7 +2279,7 @@ checksum = "e177a5d8c3bf36de9ebe6d58537d8879e964332f93fb3339e43f618c81361af0"
 dependencies = [
  "futures-core",
  "pin-project-lite 0.2.4",
- "tokio 1.11.0",
+ "tokio 1.12.0",
 ]
 
 [[package]]
@@ -2289,7 +2291,7 @@ dependencies = [
  "futures-util",
  "log",
  "pin-project 1.0.5",
- "tokio 1.11.0",
+ "tokio 1.12.0",
  "tungstenite",
 ]
 
@@ -2318,7 +2320,7 @@ dependencies = [
  "futures-sink",
  "log",
  "pin-project-lite 0.2.4",
- "tokio 1.11.0",
+ "tokio 1.12.0",
 ]
 
 [[package]]
@@ -2616,7 +2618,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_urlencoded",
- "tokio 1.11.0",
+ "tokio 1.12.0",
  "tokio-stream",
  "tokio-tungstenite",
  "tokio-util 0.6.5",

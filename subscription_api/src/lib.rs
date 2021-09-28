@@ -1,5 +1,11 @@
-mod config;
+pub mod config;
+pub mod error;
+pub mod service;
+
+pub use config::Config;
+pub use error::Result;
+pub use service::Service;
+
 mod core;
-mod error;
 mod http;
 mod validate;
