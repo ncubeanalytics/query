@@ -15,6 +15,7 @@ pub struct Subscription {
 #[serde(rename_all = "snake_case")]
 #[serde(tag = "type")]
 pub enum Delivery {
+    #[serde(rename = "power_bi_push_dataset")]
     PowerBIPushDataset {
         workspace_id: String,
         dataset_id: String,
