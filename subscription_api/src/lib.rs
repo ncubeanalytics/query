@@ -8,4 +8,5 @@ pub use service::Service;
 
 mod core;
 mod http;
+mod storage;
 mod validate;
