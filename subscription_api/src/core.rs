@@ -6,33 +6,15 @@ use lib::subscription::Subscription;
 use lib::validate::error::ValidationError as LibValidationError;
 
 use crate::error::Result;
+use crate::storage::Storage;
 use crate::validate::validate_query;
 
-/// Temporary placeholder type for storage backend.
-#[derive(Debug)]
-pub struct StoragePlaceholder;
-
-impl StoragePlaceholder {
-    fn list(&self, tenant_id: i64) -> Result<Vec<u8>> {
-        Ok(Vec::new())
-    }
-
-    fn add(&self, tenant_id: i64, s: &Subscription) -> Result<Vec<u8>> {
-        Ok(Vec::new())
-    }
-
-    fn remove(&self, tenant_id: i64, s_id: u64) -> Result<Vec<u8>> {
-        Ok(Vec::new())
-    }
-}
-
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Core(Arc<InnerCore>);
 
-#[derive(Debug)]
 pub struct InnerCore {
     schemas: Arc<SchemaTracker>,
-    storage: StoragePlaceholder,
+    storage: Storage,
 }
 
 impl Deref for Core {
@@ -50,12 +32,12 @@ impl From<InnerCore> for Core {
 }
 
 impl Core {
-    pub fn new(schemas: Arc<SchemaTracker>, storage: StoragePlaceholder) -> Core {
+    pub fn new(schemas: Arc<SchemaTracker>, storage: Storage) -> Core {
         InnerCore { schemas, storage }.into()
     }
 
     pub async fn list(&self, tenant_id: i32) -> Result<Vec<u8>> {
-        self.storage.list(tenant_id)
+        Ok(self.storage.list(tenant_id).await?)
     }
 
     pub async fn add(&self, tenant_id: i32, subscription: &Subscription) -> Result<Vec<u8>> {
@@ -74,13 +56,13 @@ impl Core {
         validate_query(&subscription.query, &schema)?;
 
         // store the subscription
-        let buf = self.storage.add(tenant_id, subscription)?;
+        let buf = self.storage.add(tenant_id, subscription).await?;
 
         Ok(buf)
     }
 
     pub async fn remove(&self, tenant_id: i32, subscription_id: i32) -> Result<Vec<u8>> {
-        self.storage.remove(tenant_id, subscription_id)
+        Ok(self.storage.remove(tenant_id, subscription_id).await?)
     }
 
     // just drop the core instance
