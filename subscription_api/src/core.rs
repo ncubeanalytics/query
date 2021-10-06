@@ -54,11 +54,11 @@ impl Core {
         InnerCore { schemas, storage }.into()
     }
 
-    pub async fn list(&self, tenant_id: i64) -> Result<Vec<u8>> {
+    pub async fn list(&self, tenant_id: i32) -> Result<Vec<u8>> {
         self.storage.list(tenant_id)
     }
 
-    pub async fn add(&self, tenant_id: i64, subscription: &Subscription) -> Result<Vec<u8>> {
+    pub async fn add(&self, tenant_id: i32, subscription: &Subscription) -> Result<Vec<u8>> {
         let schema = self
             .schemas
             .get(subscription.schema_id)
@@ -79,7 +79,7 @@ impl Core {
         Ok(buf)
     }
 
-    pub async fn remove(&self, tenant_id: i64, subscription_id: u64) -> Result<Vec<u8>> {
+    pub async fn remove(&self, tenant_id: i32, subscription_id: i32) -> Result<Vec<u8>> {
         self.storage.remove(tenant_id, subscription_id)
     }
 

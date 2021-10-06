@@ -46,8 +46,8 @@ impl Core {
     pub async fn run_query(
         &self,
         query: Query,
-        tenant_id: i64,
-        schema_id: i64,
+        tenant_id: i32,
+        schema_id: i32,
     ) -> Result<JsonValue> {
         // get the schema
         let schema = self

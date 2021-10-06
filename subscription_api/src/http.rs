@@ -51,7 +51,7 @@ impl Server {
 
         let subscriptions = warp::path("subscriptions")
             .map(move || core.clone())
-            .and(warp::header::<i64>(TENANT_HEADER));
+            .and(warp::header::<i32>(TENANT_HEADER));
 
         let list = subscriptions
             .clone()
@@ -65,20 +65,20 @@ impl Server {
             .and_then(Server::add_handler);
 
         let remove = subscriptions
-            .and(warp::path::param::<u64>())
+            .and(warp::path::param::<i32>())
             .and(warp::delete())
             .and_then(Server::remove_handler);
 
         list.or(add).or(remove).recover(Server::handle_error)
     }
 
-    async fn list_handler(core: Core, tenant_id: i64) -> Result<impl warp::Reply, Rejection> {
+    async fn list_handler(core: Core, tenant_id: i32) -> Result<impl warp::Reply, Rejection> {
         Ok(core.list(tenant_id).await?)
     }
 
     async fn add_handler(
         core: Core,
-        tenant_id: i64,
+        tenant_id: i32,
         subscription: Subscription,
     ) -> Result<impl warp::Reply, Rejection> {
         Ok(core.add(tenant_id, &subscription).await?)
@@ -86,8 +86,8 @@ impl Server {
 
     async fn remove_handler(
         core: Core,
-        tenant_id: i64,
-        subscription_id: u64,
+        tenant_id: i32,
+        subscription_id: i32,
     ) -> Result<impl warp::Reply, Rejection> {
         Ok(core.remove(tenant_id, subscription_id).await?)
     }

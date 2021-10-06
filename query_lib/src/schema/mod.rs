@@ -31,8 +31,8 @@ const CHAN_CAP: usize = 512;
 /// Schema data, in the format sent by schema_push.
 #[derive(Debug, Deserialize)]
 struct SchemaRaw {
-    id: i64,
-    tenant_id: i64,
+    id: i32,
+    tenant_id: i32,
     revisions: Vec<Revision>,
 }
 
@@ -40,8 +40,8 @@ struct SchemaRaw {
 #[derive(Debug, Deserialize)]
 #[serde(from = "SchemaRaw")]
 pub struct Schema {
-    pub id: i64,
-    pub tenant_id: i64,
+    pub id: i32,
+    pub tenant_id: i32,
     pub revisions: HashMap<u32, Revision>,
     pub latest_revision: u32,
 }
@@ -209,7 +209,7 @@ impl SchemaTracker {
         Ok(())
     }
 
-    pub async fn get(&self, schema_id: i64) -> Result<Option<Arc<Schema>>> {
+    pub async fn get(&self, schema_id: i32) -> Result<Option<Arc<Schema>>> {
         let (response, recv_response) = oneshot::channel();
 
         self.task_cmds
@@ -230,7 +230,7 @@ impl SchemaTracker {
 enum TaskCmd {
     Stop,
     Get {
-        schema_id: i64,
+        schema_id: i32,
         response: oneshot::Sender<Option<Arc<Schema>>>,
     },
 }
@@ -419,7 +419,7 @@ fn get_schemas_partitions(
 
 fn handle_new_schema_msg(
     msg: KafkaResult<BorrowedMessage<'_>>,
-    schemas: &mut HashMap<i64, Arc<Schema>>,
+    schemas: &mut HashMap<i32, Arc<Schema>>,
 ) -> Result<()> {
     let msg = msg?;
 

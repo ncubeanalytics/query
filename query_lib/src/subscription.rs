@@ -6,7 +6,7 @@ use crate::query::Query;
 
 #[derive(Debug, Deserialize)]
 pub struct Subscription {
-    pub schema_id: i64,
+    pub schema_id: i32,
     pub query: Query,
     pub delivery: Delivery,
 }
