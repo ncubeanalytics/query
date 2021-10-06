@@ -9,6 +9,7 @@ volumes:
   zookeeper:
   zookeeper-log:
   kafka:
+  postgres:
 
 services:
   clickhouse:
@@ -63,3 +64,18 @@ services:
       - KAFKA_CFG_LOG_RETENTION_MS=-1
       - ALLOW_PLAINTEXT_LISTENER=yes
 
+  postgres:
+    image: postgres:13
+
+    restart: on-failure
+
+    volumes:
+      - postgres:/var/lib/postgresql/data
+
+    ports:
+      - "15432:5432/tcp"
+
+    environment:
+      - POSTGRES_USER=subscription
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_DB=subscription_dev
