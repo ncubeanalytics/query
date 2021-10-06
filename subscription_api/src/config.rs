@@ -13,6 +13,7 @@ pub struct Config {
     pub kafka: KafkaConfig,
     pub schemas: SchemasKafkaConfig,
     pub http: HTTPConfig,
+    pub postgres: PostgresConfig,
 }
 
 impl CommonConfig for Config {
@@ -29,6 +30,28 @@ impl Default for HTTPConfig {
     fn default() -> HTTPConfig {
         HTTPConfig {
             address: "localhost:9000".to_socket_addrs().unwrap().next().unwrap(),
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(default)]
+pub struct PostgresConfig {
+    pub user: String,
+    pub password: Option<String>,
+    pub host: String,
+    pub port: Option<u16>,
+    pub db: String,
+}
+
+impl Default for PostgresConfig {
+    fn default() -> PostgresConfig {
+        PostgresConfig {
+            user: "subscription".to_string(),
+            password: Some("postgres".to_string()),
+            host: "localhost".to_string(),
+            port: Some(15432),
+            db: "subscription_dev".to_string(),
         }
     }
 }
