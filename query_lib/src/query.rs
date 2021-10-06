@@ -8,6 +8,7 @@ use serde::Deserialize;
 #[cfg_attr(test, derive(PartialEq))]
 #[serde(deny_unknown_fields)]
 pub struct Query {
+    #[serde(default)]
     pub metrics: Vec<Metric>,
     #[serde(default)]
     pub drilldown: Vec<Drilldown>,
