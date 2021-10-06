@@ -17,8 +17,6 @@ pub struct Service {
 
 impl Service {
     pub async fn start(config: Config) -> Result<Service> {
-        let config = Arc::new(config);
-
         // start schema tracker
         let schemas =
             Arc::new(SchemaTracker::start(config.kafka.clone(), config.schemas.clone()).await?);
@@ -29,7 +27,7 @@ impl Service {
         let core = Core::new(schemas.clone(), storage);
 
         // start http api server
-        let http_server = Server::start(config, core.clone()).await;
+        let http_server = Server::start(&config.http, core.clone()).await;
 
         Ok(Service {
             core,

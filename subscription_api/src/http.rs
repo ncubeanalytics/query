@@ -1,7 +1,5 @@
 //! HTTP API server logic.
 
-use std::sync::Arc;
-
 use serde::{Serialize, Serializer};
 use tokio::{sync::oneshot, task, task::JoinHandle};
 use tracing::{error, info};
@@ -10,7 +8,7 @@ use warp::{filters::body::BodyDeserializeError as DeserializeError, Filter, Reje
 use lib::subscription::Subscription;
 use lib::validate::error::ValidationError as LibValidationError;
 
-use crate::config::Config;
+use crate::config::HTTPConfig;
 use crate::core::Core;
 use crate::error::Error;
 use crate::validate::error::ValidationError;
@@ -24,13 +22,13 @@ pub struct Server {
 const TENANT_HEADER: &str = "X-Tenant-Id";
 
 impl Server {
-    pub async fn start(config: Arc<Config>, core: Core) -> Server {
+    pub async fn start(config: &HTTPConfig, core: Core) -> Server {
         let (close_server, close_receiver) = oneshot::channel();
 
         let endpoints = Server::endpoints(core);
 
         let (_, server) =
-            warp::serve(endpoints).bind_with_graceful_shutdown(config.http.address, async {
+            warp::serve(endpoints).bind_with_graceful_shutdown(config.address, async {
                 if let Err(e) = close_receiver.await {
                     error!("Error receiving HTTP server close signal: {}", e);
                 }
