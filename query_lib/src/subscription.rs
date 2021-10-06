@@ -26,3 +26,14 @@ pub enum Delivery {
         azure_ad_app_client_secret: String,
     },
 }
+
+impl Delivery {
+    /// Return the variant name as &str.
+    pub fn type_str(&self) -> &str {
+        use Delivery::*;
+
+        match self {
+            PowerBIPushDataset { .. } => "power_bi_push_dataset",
+        }
+    }
+}
