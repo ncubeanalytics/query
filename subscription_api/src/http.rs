@@ -11,6 +11,7 @@ use lib::validate::error::ValidationError as LibValidationError;
 use crate::config::HTTPConfig;
 use crate::core::Core;
 use crate::error::Error;
+use crate::storage::error::StorageError;
 use crate::validate::error::ValidationError;
 
 #[derive(Debug)]
@@ -95,14 +96,6 @@ impl Server {
     ) -> Result<warp::reply::WithStatus<warp::reply::Json>, Rejection> {
         if let Some(err) = err.find::<Error>() {
             let (status_code, body) = match err {
-                Error::Config(_) | Error::Logging(_) | Error::IO(_) | Error::Schema(_) => {
-                    error!(%err, "Encountered internal error");
-
-                    (
-                        warp::http::StatusCode::INTERNAL_SERVER_ERROR,
-                        warp::reply::json(&ApiErrors::internal()),
-                    )
-                }
                 Error::Validation(
                     err @ ValidationError::Lib(LibValidationError::SchemaNotFound { .. }),
                 ) => (
@@ -117,6 +110,22 @@ impl Server {
                     warp::http::StatusCode::BAD_REQUEST,
                     warp::reply::json(&ApiErrors::validation_list(errs)),
                 ),
+                Error::Storage(e @ StorageError::SubscriptionNotFound { .. }) => (
+                    warp::http::StatusCode::NOT_FOUND,
+                    warp::reply::json(&ApiErrors::service(e)),
+                ),
+                Error::Config(_)
+                | Error::Logging(_)
+                | Error::IO(_)
+                | Error::Schema(_)
+                | Error::Storage(_) => {
+                    error!(%err, "Encountered internal error");
+
+                    (
+                        warp::http::StatusCode::INTERNAL_SERVER_ERROR,
+                        warp::reply::json(&ApiErrors::internal()),
+                    )
+                }
             };
 
             return Ok(warp::reply::with_status(body, status_code));
@@ -157,6 +166,17 @@ impl warp::reject::Reject for Error {}
 #[derive(Debug, Serialize)]
 struct ApiErrors<E> {
     errors: Vec<E>,
+}
+
+impl<'e, E> ApiErrors<ApiServiceError<'e, E>>
+where
+    E: std::error::Error,
+{
+    fn service(e: &E) -> ApiErrors<ApiServiceError<E>> {
+        ApiErrors {
+            errors: vec![ApiServiceError::new(e)],
+        }
+    }
 }
 
 impl<'v> ApiErrors<ApiValidationError<'v>> {
@@ -243,5 +263,26 @@ where
         Lib(e) => e.serialize(serializer),
         MetricsPresent | DrilldownPresent | SourcePresent | SortPresent | ColumnsPresent
         | LimitPresent | TotalsPresent => err.serialize(serializer),
+    }
+}
+
+/// Similarly to ApiValidationError, wraps other errors coming from the service
+/// to make them human friendly.
+#[derive(Debug, Serialize)]
+struct ApiServiceError<'e, E> {
+    description: String,
+    #[serde(flatten)]
+    err: &'e E,
+}
+
+impl<'e, E> ApiServiceError<'e, E>
+where
+    E: std::error::Error,
+{
+    fn new(err: &'e E) -> ApiServiceError<E> {
+        ApiServiceError {
+            description: err.to_string(),
+            err,
+        }
     }
 }
