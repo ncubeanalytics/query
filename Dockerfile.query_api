@@ -1,0 +1,13 @@
+# the official rust image complicates building openssl-sys on musl
+# clux/muslrust comes with openssl precompiled with musl
+FROM clux/muslrust:stable AS build
+RUN apt-get update && apt-get install -y musl-tools
+RUN rustup target add x86_64-unknown-linux-musl
+WORKDIR /usr/src/query
+COPY . .
+RUN cargo install --target x86_64-unknown-linux-musl --path query_api/
+
+FROM scratch
+EXPOSE 9000/tcp
+COPY --from=build /root/.cargo/bin/query_api /usr/local/bin/query_api
+CMD ["query_api"]
