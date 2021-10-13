@@ -7,7 +7,6 @@ pub mod subscription;
 pub mod util;
 pub mod validate;
 
-#[cfg(feature = "test_util")]
 pub mod test_util {
     use std::collections::HashMap;
 
