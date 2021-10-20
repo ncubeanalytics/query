@@ -51,7 +51,7 @@ impl Storage {
                     with subscriptions as (
                         select subscription_id, created, schema_id, query, delivery_parameters as delivery
                         from subscription
-                        where tenant_id=$1
+                        where tenant_id=$1 and active
                     )
                     select convert_to(coalesce(
                             json_agg(s order by created desc), '[]'::json
@@ -102,8 +102,9 @@ impl Storage {
             .query_opt(
                 r#"
                     with subscription as (
-                        delete from subscription
-                        where tenant_id=$1 and subscription_id=$2
+                        update subscription set active=false, removed=now(),
+                            subscriptions_change=nextval('subscriptions_change_sequence')
+                        where tenant_id=$1 and subscription_id=$2 and active
                         returning subscription_id, created, schema_id, query, delivery_parameters as delivery
                     )
                     select convert_to(row_to_json(s)::text, 'utf8') as subscription
