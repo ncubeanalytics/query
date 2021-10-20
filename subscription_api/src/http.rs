@@ -1,7 +1,5 @@
 //! HTTP API server logic.
 
-use std::sync::Arc;
-
 use serde::{Serialize, Serializer};
 use tokio::{sync::oneshot, task, task::JoinHandle};
 use tracing::{error, info};
@@ -10,9 +8,10 @@ use warp::{filters::body::BodyDeserializeError as DeserializeError, Filter, Reje
 use lib::subscription::Subscription;
 use lib::validate::error::ValidationError as LibValidationError;
 
-use crate::config::Config;
+use crate::config::HTTPConfig;
 use crate::core::Core;
 use crate::error::Error;
+use crate::storage::error::StorageError;
 use crate::validate::error::ValidationError;
 
 #[derive(Debug)]
@@ -24,13 +23,13 @@ pub struct Server {
 const TENANT_HEADER: &str = "X-Tenant-Id";
 
 impl Server {
-    pub async fn start(config: Arc<Config>, core: Core) -> Server {
+    pub async fn start(config: &HTTPConfig, core: Core) -> Server {
         let (close_server, close_receiver) = oneshot::channel();
 
         let endpoints = Server::endpoints(core);
 
         let (_, server) =
-            warp::serve(endpoints).bind_with_graceful_shutdown(config.http.address, async {
+            warp::serve(endpoints).bind_with_graceful_shutdown(config.address, async {
                 if let Err(e) = close_receiver.await {
                     error!("Error receiving HTTP server close signal: {}", e);
                 }
@@ -51,7 +50,7 @@ impl Server {
 
         let subscriptions = warp::path("subscriptions")
             .map(move || core.clone())
-            .and(warp::header::<i64>(TENANT_HEADER));
+            .and(warp::header::<i32>(TENANT_HEADER));
 
         let list = subscriptions
             .clone()
@@ -65,20 +64,20 @@ impl Server {
             .and_then(Server::add_handler);
 
         let remove = subscriptions
-            .and(warp::path::param::<u64>())
+            .and(warp::path::param::<i32>())
             .and(warp::delete())
             .and_then(Server::remove_handler);
 
         list.or(add).or(remove).recover(Server::handle_error)
     }
 
-    async fn list_handler(core: Core, tenant_id: i64) -> Result<impl warp::Reply, Rejection> {
+    async fn list_handler(core: Core, tenant_id: i32) -> Result<impl warp::Reply, Rejection> {
         Ok(core.list(tenant_id).await?)
     }
 
     async fn add_handler(
         core: Core,
-        tenant_id: i64,
+        tenant_id: i32,
         subscription: Subscription,
     ) -> Result<impl warp::Reply, Rejection> {
         Ok(core.add(tenant_id, &subscription).await?)
@@ -86,8 +85,8 @@ impl Server {
 
     async fn remove_handler(
         core: Core,
-        tenant_id: i64,
-        subscription_id: u64,
+        tenant_id: i32,
+        subscription_id: i32,
     ) -> Result<impl warp::Reply, Rejection> {
         Ok(core.remove(tenant_id, subscription_id).await?)
     }
@@ -97,14 +96,6 @@ impl Server {
     ) -> Result<warp::reply::WithStatus<warp::reply::Json>, Rejection> {
         if let Some(err) = err.find::<Error>() {
             let (status_code, body) = match err {
-                Error::Config(_) | Error::Logging(_) | Error::IO(_) | Error::Schema(_) => {
-                    error!(%err, "Encountered internal error");
-
-                    (
-                        warp::http::StatusCode::INTERNAL_SERVER_ERROR,
-                        warp::reply::json(&ApiErrors::internal()),
-                    )
-                }
                 Error::Validation(
                     err @ ValidationError::Lib(LibValidationError::SchemaNotFound { .. }),
                 ) => (
@@ -119,6 +110,22 @@ impl Server {
                     warp::http::StatusCode::BAD_REQUEST,
                     warp::reply::json(&ApiErrors::validation_list(errs)),
                 ),
+                Error::Storage(e @ StorageError::SubscriptionNotFound { .. }) => (
+                    warp::http::StatusCode::NOT_FOUND,
+                    warp::reply::json(&ApiErrors::service(e)),
+                ),
+                Error::Config(_)
+                | Error::Logging(_)
+                | Error::IO(_)
+                | Error::Schema(_)
+                | Error::Storage(_) => {
+                    error!(%err, "Encountered internal error");
+
+                    (
+                        warp::http::StatusCode::INTERNAL_SERVER_ERROR,
+                        warp::reply::json(&ApiErrors::internal()),
+                    )
+                }
             };
 
             return Ok(warp::reply::with_status(body, status_code));
@@ -159,6 +166,17 @@ impl warp::reject::Reject for Error {}
 #[derive(Debug, Serialize)]
 struct ApiErrors<E> {
     errors: Vec<E>,
+}
+
+impl<'e, E> ApiErrors<ApiServiceError<'e, E>>
+where
+    E: std::error::Error,
+{
+    fn service(e: &E) -> ApiErrors<ApiServiceError<E>> {
+        ApiErrors {
+            errors: vec![ApiServiceError::new(e)],
+        }
+    }
 }
 
 impl<'v> ApiErrors<ApiValidationError<'v>> {
@@ -245,5 +263,26 @@ where
         Lib(e) => e.serialize(serializer),
         MetricsPresent | DrilldownPresent | SourcePresent | SortPresent | ColumnsPresent
         | LimitPresent | TotalsPresent => err.serialize(serializer),
+    }
+}
+
+/// Similarly to ApiValidationError, wraps other errors coming from the service
+/// to make them human friendly.
+#[derive(Debug, Serialize)]
+struct ApiServiceError<'e, E> {
+    description: String,
+    #[serde(flatten)]
+    err: &'e E,
+}
+
+impl<'e, E> ApiServiceError<'e, E>
+where
+    E: std::error::Error,
+{
+    fn new(err: &'e E) -> ApiServiceError<E> {
+        ApiServiceError {
+            description: err.to_string(),
+            err,
+        }
     }
 }

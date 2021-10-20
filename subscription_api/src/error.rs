@@ -5,6 +5,7 @@ use std::io::Error as IOError;
 use lib::schema::error::Error as SchemaError;
 use lib::validate::error::ValidationError as LibValidationError;
 
+use crate::storage::error::StorageError;
 use crate::validate::error::ValidationError;
 
 use common::config::ConfigError;
@@ -20,6 +21,7 @@ pub enum Error {
     Schema(SchemaError),
     Validation(ValidationError),
     ValidationList(Vec<ValidationError>),
+    Storage(StorageError),
 }
 
 impl fmt::Display for Error {
@@ -39,6 +41,7 @@ impl fmt::Display for Error {
                 }
                 Ok(())
             }
+            Storage(e) => write!(f, "Storage error: {}", e),
         }
     }
 }
@@ -54,6 +57,7 @@ impl StdError for Error {
             Schema(e) => Some(e),
             Validation(e) => Some(e),
             ValidationList(_) => None,
+            Storage(e) => Some(e),
         }
     }
 }
@@ -97,5 +101,11 @@ impl From<LibValidationError> for Error {
 impl From<Vec<ValidationError>> for Error {
     fn from(e: Vec<ValidationError>) -> Error {
         Error::ValidationList(e)
+    }
+}
+
+impl From<StorageError> for Error {
+    fn from(e: StorageError) -> Error {
+        Error::Storage(e)
     }
 }

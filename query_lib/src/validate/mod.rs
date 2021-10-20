@@ -85,7 +85,7 @@ impl ExtendedQuery {
 pub struct ExtendedQueries {
     pub queries: Vec<ExtendedQuery>,
     /// ID of the schema that this query runs on.
-    pub schema_id: i64,
+    pub schema_id: i32,
 }
 
 /// A list of field names and their data types available for a query to use.
@@ -100,7 +100,7 @@ pub struct SourceFields {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SourceKind {
-    Schema { id: i64 },
+    Schema { id: i32 },
     Subquery,
 }
 

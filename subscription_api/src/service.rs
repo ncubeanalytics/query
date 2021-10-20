@@ -5,9 +5,10 @@ use tracing::error;
 use lib::schema::SchemaTracker;
 
 use crate::config::Config;
-use crate::core::{Core, StoragePlaceholder};
+use crate::core::Core;
 use crate::error::Result;
 use crate::http::Server;
+use crate::storage::Storage;
 
 pub struct Service {
     core: Core,
@@ -17,19 +18,17 @@ pub struct Service {
 
 impl Service {
     pub async fn start(config: Config) -> Result<Service> {
-        let config = Arc::new(config);
-
         // start schema tracker
         let schemas =
             Arc::new(SchemaTracker::start(config.kafka.clone(), config.schemas.clone()).await?);
 
         // init storage
-        let storage = StoragePlaceholder;
+        let storage = Storage::new(&config.postgres)?;
 
         let core = Core::new(schemas.clone(), storage);
 
         // start http api server
-        let http_server = Server::start(config, core.clone()).await;
+        let http_server = Server::start(&config.http, core.clone()).await;
 
         Ok(Service {
             core,

@@ -15,10 +15,10 @@ pub type ValidationListResult<T> = Result<T, Vec<ValidationError>>;
 #[serde(rename_all = "snake_case", tag = "error", content = "details")]
 pub enum ValidationError {
     SchemaNotFound {
-        schema_id: i64,
+        schema_id: i32,
     },
     SchemaNoRevisions {
-        schema_id: i64,
+        schema_id: i32,
     },
     NoMetrics,
     MetricFieldNotFound {
@@ -102,11 +102,11 @@ pub enum ValidationError {
 }
 
 impl ValidationError {
-    pub fn schema_not_found(schema_id: i64) -> ValidationError {
+    pub fn schema_not_found(schema_id: i32) -> ValidationError {
         ValidationError::SchemaNotFound { schema_id }
     }
 
-    pub fn schema_no_revisions(schema_id: i64) -> ValidationError {
+    pub fn schema_no_revisions(schema_id: i32) -> ValidationError {
         ValidationError::SchemaNoRevisions { schema_id }
     }
 

@@ -63,7 +63,7 @@ impl ClickhouseQuery {
     }
 
     /// Returns the name of the last CTE.
-    fn add_cte_list(&mut self, subqueries: &[ExtendedQuery], schema_id: i64) -> Option<String> {
+    fn add_cte_list(&mut self, subqueries: &[ExtendedQuery], schema_id: i32) -> Option<String> {
         // stop if no subqueries
         if subqueries.is_empty() {
             return None;
@@ -770,7 +770,7 @@ impl ClickhouseQuery {
         }
     }
 
-    fn schema_table_name(schema_id: i64) -> String {
+    fn schema_table_name(schema_id: i32) -> String {
         format!("table_{}", schema_id)
     }
 

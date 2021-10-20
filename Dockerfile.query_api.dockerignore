@@ -1,0 +1,8 @@
+*
+!Cargo.lock
+!Cargo.toml
+!query_api
+!query_lib
+!subscription_api
+!vendor
+**/target

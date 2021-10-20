@@ -32,8 +32,8 @@ impl Server {
         let query_filter = warp::post()
             .map(move || core.clone())
             // TODO: adapt tenant id extraction after authentication is implemented
-            .and(warp::header::optional::<i64>(TENANT_HEADER))
-            .and(warp::path!("query" / i64))
+            .and(warp::header::optional::<i32>(TENANT_HEADER))
+            .and(warp::path!("query" / i32))
             // parse json in query_handler for easier error handling
             .and(warp::body::bytes())
             .and_then(Server::query_handler)
@@ -58,8 +58,8 @@ impl Server {
 
     async fn query_handler(
         core: Core,
-        tenant_id: Option<i64>,
-        schema_id: i64,
+        tenant_id: Option<i32>,
+        schema_id: i32,
         body: Bytes,
     ) -> Result<impl warp::Reply, Rejection> {
         let query = serde_json::from_slice(&body).map_err(Error::from)?;

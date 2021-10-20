@@ -2,12 +2,13 @@
 
 use std::fmt;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize, Serializer};
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 #[cfg_attr(test, derive(PartialEq))]
 #[serde(deny_unknown_fields)]
 pub struct Query {
+    #[serde(default)]
     pub metrics: Vec<Metric>,
     #[serde(default)]
     pub drilldown: Vec<Drilldown>,
@@ -25,7 +26,7 @@ pub struct Query {
     pub totals: bool,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 #[cfg_attr(test, derive(PartialEq))]
 pub struct Metric {
     pub name: Option<String>,
@@ -35,7 +36,7 @@ pub struct Metric {
     pub filters: Vec<Filter>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case", tag = "op")]
 #[cfg_attr(test, derive(PartialEq))]
 pub enum MetricOp {
@@ -81,7 +82,7 @@ pub enum MetricOp {
     },
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 #[cfg_attr(test, derive(PartialEq))]
 pub struct Sort {
     pub field: String,
@@ -91,7 +92,7 @@ pub struct Sort {
     pub nulls: Nulls,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 #[cfg_attr(test, derive(PartialEq))]
 pub enum Direction {
@@ -105,7 +106,7 @@ impl Default for Direction {
     }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 #[cfg_attr(test, derive(PartialEq))]
 pub enum Nulls {
@@ -119,7 +120,7 @@ impl Default for Nulls {
     }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 #[cfg_attr(test, derive(PartialEq))]
 pub struct Filter {
     pub field: Option<String>,
@@ -129,7 +130,7 @@ pub struct Filter {
     pub negate: bool,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 #[cfg_attr(test, derive(PartialEq))]
 pub enum FilterKind {
@@ -223,6 +224,20 @@ impl<'de> Deserialize<'de> for FilterValue {
     }
 }
 
+impl Serialize for FilterValue {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        match self {
+            FilterValue::Null => serializer.serialize_none(),
+            FilterValue::Text(text) => serializer.serialize_str(text),
+            FilterValue::Number(number) => serializer.serialize_f64(*number),
+            FilterValue::Boolean(boolean) => serializer.serialize_bool(*boolean),
+        }
+    }
+}
+
 impl fmt::Display for FilterValue {
     /// Display the filter value as a string.
     /// Booleans: "true"/"false";
@@ -265,7 +280,7 @@ impl From<bool> for FilterValue {
     }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 #[cfg_attr(test, derive(PartialEq))]
 pub struct Drilldown {
     pub name: Option<String>,
@@ -1154,6 +1169,30 @@ mod test {
             let parsed: Query = serde_json::from_str(raw).unwrap();
 
             assert_eq!(&parsed, query);
+        }
+    }
+
+    #[test]
+    fn test_filter_value_ser_deser() {
+        let cases = [
+            FilterValue::Null,
+            FilterValue::Text("".to_string()),
+            FilterValue::Text("test".to_string()),
+            FilterValue::Text("-1512312.123".to_string()),
+            FilterValue::Number(0.0),
+            FilterValue::Number(1.0),
+            FilterValue::Number(-1.0),
+            FilterValue::Number(f64::MAX),
+            FilterValue::Number(f64::MIN),
+            FilterValue::Boolean(false),
+            FilterValue::Boolean(true),
+        ];
+
+        for value in &cases {
+            let serialized = serde_json::to_vec(value).unwrap();
+            let deserialized: FilterValue = serde_json::from_slice(&serialized).unwrap();
+
+            assert_eq!(&deserialized, value);
         }
     }
 }
