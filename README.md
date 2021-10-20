@@ -9,7 +9,7 @@ docker-compose up -d
 To create a schema in Kafka:
 1. Start a shell inside the Kafka container:
 ```sh
-docker exec -it query_kafka_1 /bin/bash
+docker exec -it query-kafka-1 /bin/bash
 ```
 2. Start a console producer for the `schemas` topic:
 ```sh
