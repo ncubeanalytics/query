@@ -2,5 +2,6 @@
 members = [
     "query_lib",
     "query_api",
-    "subscription_api"
+    "subscription_api",
+    "forwarder"
 ]
