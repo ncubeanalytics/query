@@ -928,9 +928,9 @@ dependencies = [
 
 [[package]]
 name = "hashbrown"
-version = "0.9.1"
+version = "0.11.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d7afe4a420e3fe79967a00898cc1f4db7c8a49a9333a29f8a4bd76a253d5cd04"
+checksum = "ab5ef0d4909ef3724cc8cce6ccc8572c5c817592e9285f5464f8e86f8bd3726e"
 
 [[package]]
 name = "headers"
@@ -1080,9 +1080,9 @@ dependencies = [
 
 [[package]]
 name = "indexmap"
-version = "1.6.2"
+version = "1.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "824845a0bf897a9042383849b02c1bc219c2383772efcd5c6f9766fa4b81aef3"
+checksum = "bc633605454125dec4b66843673f01c7df2b89479b32e0ed634e43a91cff62a5"
 dependencies = [
  "autocfg",
  "hashbrown",
@@ -1731,7 +1731,7 @@ dependencies = [
  "futures",
  "json",
  "query_lib",
- "rdkafka",
+ "rdkafka 0.26.0",
  "reqwest",
  "serde",
  "serde_json",
@@ -1748,7 +1748,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "futures",
- "rdkafka",
+ "rdkafka 0.27.0",
  "serde",
  "serde_json",
  "tokio 1.12.0",
@@ -1869,6 +1869,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "rdkafka"
+version = "0.27.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8a22ce72c78b471baba6c75bda6e03511ef2ee1bae3729902d2bb38951db1048"
+dependencies = [
+ "futures",
+ "libc",
+ "log",
+ "rdkafka-sys",
+ "serde",
+ "serde_derive",
+ "serde_json",
+ "slab",
+ "tokio 1.12.0",
+]
+
+[[package]]
 name = "rdkafka-sys"
 version = "4.0.0+1.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1877,6 +1894,7 @@ dependencies = [
  "libc",
  "libz-sys",
  "num_enum",
+ "openssl-sys",
  "pkg-config",
 ]
 
