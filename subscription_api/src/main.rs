@@ -13,7 +13,7 @@ async fn main() -> Result<()> {
 
     common::logging::init(&config.logging)?;
 
-    let service = Service::start(config).await?;
+    let service = Service::start(&config).await?;
     info!("Service started");
 
     close_signal().await?;

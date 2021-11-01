@@ -1,7 +1,5 @@
 //! HTTP API server logic.
 
-use std::sync::Arc;
-
 use bytes::Bytes;
 use serde::Serialize;
 use serde_json::Error as SerdeJsonError;
@@ -28,7 +26,7 @@ pub struct Server {
 }
 
 impl Server {
-    pub async fn start(config: Arc<Config>, core: Core) -> Server {
+    pub async fn start(config: &Config, core: Core) -> Server {
         let query_filter = warp::post()
             .map(move || core.clone())
             // TODO: adapt tenant id extraction after authentication is implemented

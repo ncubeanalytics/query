@@ -18,15 +18,15 @@ impl Service {
         let config = Arc::new(config);
 
         // start schema tracker
-        let schemas = SchemaTracker::start(config.kafka.clone(), config.schemas.clone()).await?;
+        let schemas = SchemaTracker::start(&config.kafka, &config.schemas.topic).await?;
 
         // create clickhouse client
-        let ch = Clickhouse::new(config.clone())?;
+        let ch = Clickhouse::new(&config)?;
 
         let core = Core::new(schemas, ch);
 
         // start http api server
-        let http_server = Server::start(config, core.clone()).await;
+        let http_server = Server::start(&config, core.clone()).await;
 
         Ok(Service { core, http_server })
     }

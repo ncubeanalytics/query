@@ -17,10 +17,10 @@ pub struct Service {
 }
 
 impl Service {
-    pub async fn start(config: Config) -> Result<Service> {
+    pub async fn start(config: &Config) -> Result<Service> {
         // start schema tracker
         let schemas =
-            Arc::new(SchemaTracker::start(config.kafka.clone(), config.schemas.clone()).await?);
+            Arc::new(SchemaTracker::start(&config.kafka, &config.schemas.topic).await?);
 
         // init storage
         let storage = Storage::new(&config.postgres)?;

@@ -1,7 +1,6 @@
 //! OLAP interface implementation for Clickhouse.
 
 use std::convert::TryFrom;
-use std::sync::Arc;
 
 use json::JsonValue;
 use reqwest::{
@@ -35,7 +34,7 @@ pub struct Clickhouse {
 }
 
 impl Clickhouse {
-    pub fn new(config: Arc<Config>) -> Result<Clickhouse> {
+    pub fn new(config: &Config) -> Result<Clickhouse> {
         // url will be built manually. using parse just to create it
         let mut url = Url::parse("http://a").expect("impossible");
 
