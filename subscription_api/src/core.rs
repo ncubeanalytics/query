@@ -13,7 +13,7 @@ use crate::validate::validate_query;
 pub struct Core(Arc<InnerCore>);
 
 pub struct InnerCore {
-    schemas: Arc<SchemaTracker>,
+    schemas: Option<Arc<SchemaTracker>>,
     storage: Storage,
 }
 
@@ -32,7 +32,7 @@ impl From<InnerCore> for Core {
 }
 
 impl Core {
-    pub fn new(schemas: Arc<SchemaTracker>, storage: Storage) -> Core {
+    pub fn new(storage: Storage, schemas: Option<Arc<SchemaTracker>>) -> Core {
         InnerCore { schemas, storage }.into()
     }
 
@@ -46,19 +46,20 @@ impl Core {
     }
 
     pub async fn add(&self, tenant_id: i32, subscription: &Subscription) -> Result<Vec<u8>> {
-        let schema = self
-            .schemas
-            .get(subscription.schema_id)
-            .await?
-            .ok_or_else(|| LibValidationError::schema_not_found(subscription.schema_id))?;
+        if let Some(ref schemas) = self.schemas {
+            let schema = schemas
+                .get(subscription.schema_id)
+                .await?
+                .ok_or_else(|| LibValidationError::schema_not_found(subscription.schema_id))?;
 
-        // schema must belong to tenant making the request
-        if schema.tenant_id != tenant_id {
-            return Err(LibValidationError::schema_not_found(subscription.schema_id).into());
+            // schema must belong to tenant making the request
+            if schema.tenant_id != tenant_id {
+                return Err(LibValidationError::schema_not_found(subscription.schema_id).into());
+            }
+
+            // validate the query
+            validate_query(&subscription.query, &schema)?;
         }
-
-        // validate the query
-        validate_query(&subscription.query, &schema)?;
 
         // store the subscription
         let buf = self.storage.add(tenant_id, subscription).await?;

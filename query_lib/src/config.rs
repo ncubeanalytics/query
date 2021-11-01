@@ -16,6 +16,7 @@ pub struct KafkaConfig {
 #[serde(default)]
 pub struct SchemasKafkaConfig {
     pub topic: String,
+    pub disabled: bool,
 }
 
 impl Default for KafkaConfig {
@@ -31,6 +32,7 @@ impl Default for SchemasKafkaConfig {
     fn default() -> SchemasKafkaConfig {
         SchemasKafkaConfig {
             topic: "schemas".to_string(),
+            disabled: false,
         }
     }
 }
