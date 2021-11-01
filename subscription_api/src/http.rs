@@ -1,8 +1,9 @@
 //! HTTP API server logic.
 
-use serde::{Serialize, Serializer};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use tokio::{sync::oneshot, task, task::JoinHandle};
 use tracing::{debug, error, info};
+use url::form_urlencoded;
 use warp::http::HeaderMap;
 use warp::{filters::body::BodyDeserializeError as DeserializeError, Filter, Rejection};
 
@@ -22,6 +23,28 @@ pub struct Server {
 }
 
 const TENANT_HEADER: &str = "X-Tenant-Id";
+
+#[derive(Debug, Deserialize, Serialize)]
+struct ListQueryParams {
+    delivery_type: Option<String>,
+    #[serde(deserialize_with = "deserialize_query")]
+    query: Option<String>,
+}
+
+fn deserialize_query<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let encoded: Option<String> = Option::deserialize(deserializer)?;
+    if let Some(enc) = encoded {
+        let decoded: String = form_urlencoded::parse(enc.as_bytes())
+            .map(|(key, val)| [key, val].concat())
+            .collect();
+        Ok(Some(decoded))
+    } else {
+        Ok(None)
+    }
+}
 
 impl Server {
     pub async fn start(config: &HTTPConfig, core: Core) -> Server {
@@ -62,6 +85,7 @@ impl Server {
         let list = subscriptions
             .clone()
             .and(warp::get())
+            .and(warp::query::<ListQueryParams>())
             .and_then(Server::list_handler);
 
         let add = subscriptions
@@ -81,8 +105,18 @@ impl Server {
             .with(warp::reply::with::headers(headers))
     }
 
-    async fn list_handler(core: Core, tenant_id: i32) -> Result<impl warp::Reply, Rejection> {
-        Ok(core.list(tenant_id).await?)
+    async fn list_handler(
+        core: Core,
+        tenant_id: i32,
+        query_params: ListQueryParams,
+    ) -> Result<impl warp::Reply, Rejection> {
+        Ok(core
+            .list(
+                tenant_id,
+                query_params.delivery_type.as_deref(),
+                query_params.query.as_deref(),
+            )
+            .await?)
     }
 
     async fn add_handler(

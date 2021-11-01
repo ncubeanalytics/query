@@ -36,8 +36,13 @@ impl Core {
         InnerCore { schemas, storage }.into()
     }
 
-    pub async fn list(&self, tenant_id: i32) -> Result<Vec<u8>> {
-        Ok(self.storage.list(tenant_id).await?)
+    pub async fn list(
+        &self,
+        tenant_id: i32,
+        delivery_type: Option<&str>,
+        query: Option<&str>,
+    ) -> Result<Vec<u8>> {
+        Ok(self.storage.list(tenant_id, delivery_type, query).await?)
     }
 
     pub async fn add(&self, tenant_id: i32, subscription: &Subscription) -> Result<Vec<u8>> {

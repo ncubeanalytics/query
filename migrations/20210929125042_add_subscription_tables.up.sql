@@ -17,6 +17,7 @@ CREATE TABLE subscription (
 
 CREATE INDEX subscription_index ON subscription (subscription_id, tenant_id, schema_id);
 CREATE INDEX subscriptions_change_index ON subscription (subscriptions_change);
+CREATE INDEX subscription_query_contains_index ON subscription USING GIN (query jsonb_path_ops);
 
 CREATE TABLE subscription_progress (
     subscription_id int NOT NULL,

@@ -1,7 +1,10 @@
 use deadpool_postgres::{
     Config as DeadpoolConfig, ManagerConfig, Pool, PoolConfig, RecyclingMethod,
 };
-use tokio_postgres::{types::Json, NoTls};
+use tokio_postgres::{
+    types::{Json, ToSql},
+    NoTls,
+};
 
 use lib::subscription::Subscription;
 
@@ -20,6 +23,8 @@ pub struct Storage {
 impl Storage {
     pub fn new(config: &PostgresConfig) -> Result<Storage> {
         let pool_config = Storage::new_dp_config(config);
+
+        // does this pre-connect to postgres?
 
         let pool = pool_config.create_pool(NoTls)?;
 
@@ -42,25 +47,55 @@ impl Storage {
     }
 
     /// Returns the list of tenant subscriptions as JSON.
-    pub async fn list(&self, tenant_id: i32) -> Result<Vec<u8>> {
+    pub async fn list(
+        &self,
+        tenant_id: i32,
+        delivery_type: Option<&str>,
+        query: Option<&str>,
+    ) -> Result<Vec<u8>> {
         let db = self.pool.get().await?;
 
-        let res = db
-            .query_one(
-                r#"
-                    with subscriptions as (
-                        select subscription_id, created, schema_id, query, delivery_parameters as delivery
-                        from subscription
-                        where tenant_id=$1 and active
-                    )
-                    select convert_to(coalesce(
-                            json_agg(s order by created desc), '[]'::json
-                        )::text, 'utf8') as subscriptions
-                    from subscriptions as s;
-                "#,
-                &[&tenant_id],
-            )
-            .await?;
+        let mut params: Vec<&(dyn ToSql + Sync)> = vec![&tenant_id];
+
+        let mut where_condition = String::from("");
+
+        let delivery_type_s;
+        if let Some(d) = delivery_type {
+            delivery_type_s = d.trim();
+            if !delivery_type_s.is_empty() {
+                params.push(&delivery_type_s);
+                where_condition.push_str(" and delivery_type = $2");
+            }
+        };
+
+        let query_s;
+        if let Some(s) = query {
+            query_s = s.trim();
+            if !query_s.is_empty() {
+                params.push(&query_s);
+                // cast to text first, otherwise tokio-postgres requires some type transformation
+                // which we don't need. ideally we would fix this on the rust side to allow the
+                // string through
+                where_condition.push_str(" and query @> $3::text::jsonb");
+            }
+        }
+
+        let sql = format!(
+            r#"
+with subscriptions as (
+    select subscription_id, created, schema_id, query, delivery_parameters as delivery
+    from subscription
+    where tenant_id = $1 and active {where_condition}
+)
+select convert_to(
+     json_build_object('items', coalesce(json_agg(s order by created desc), '[]'::json))::text,
+    'utf8') as subscriptions
+from subscriptions as s;
+"#,
+            where_condition = where_condition
+        );
+
+        let res = db.query_one(sql.as_str(), &params[..]).await?;
 
         Ok(res.try_get("subscriptions")?)
     }
