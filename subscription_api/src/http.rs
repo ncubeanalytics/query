@@ -3,6 +3,7 @@
 use serde::{Serialize, Serializer};
 use tokio::{sync::oneshot, task, task::JoinHandle};
 use tracing::{error, info};
+use warp::http::HeaderMap;
 use warp::{filters::body::BodyDeserializeError as DeserializeError, Filter, Rejection};
 
 use lib::subscription::Subscription;
@@ -48,6 +49,9 @@ impl Server {
         // list, add, remove
         // subscriptions
 
+        let mut headers = HeaderMap::new();
+        headers.insert("Content-Type", "application/json".parse().unwrap());
+
         let subscriptions = warp::path("subscriptions")
             .map(move || core.clone())
             .and(warp::header::<i32>(TENANT_HEADER));
@@ -68,7 +72,10 @@ impl Server {
             .and(warp::delete())
             .and_then(Server::remove_handler);
 
-        list.or(add).or(remove).recover(Server::handle_error)
+        list.or(add)
+            .or(remove)
+            .recover(Server::handle_error)
+            .with(warp::reply::with::headers(headers))
     }
 
     async fn list_handler(core: Core, tenant_id: i32) -> Result<impl warp::Reply, Rejection> {
