@@ -159,6 +159,12 @@ impl SchemaTracker {
         let (task_cmds, cmds_rx) = mpsc::channel(CHAN_CAP);
         let (startup_status_tx, startup_status_rx) = oneshot::channel();
 
+        debug!(
+            {kafka = kafka.librdkafka_config.get("bootstrap.servers").unwrap_or(&"<no bootstrap.servers specified>".to_owned()).as_str(),
+            group_id = &kafka.librdkafka_config.get("group.id").unwrap_or(&"<no group.id specified>".to_owned()).as_str()},
+            "Starting schema tracking, will connect to Kafka",
+        );
+
         // start task
         let handle = task::spawn(schema_tracker_task(
             consumer,

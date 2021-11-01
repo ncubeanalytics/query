@@ -2,7 +2,7 @@
 
 use serde::{Serialize, Serializer};
 use tokio::{sync::oneshot, task, task::JoinHandle};
-use tracing::{error, info};
+use tracing::{debug, error, info};
 use warp::http::HeaderMap;
 use warp::{filters::body::BodyDeserializeError as DeserializeError, Filter, Rejection};
 
@@ -29,14 +29,17 @@ impl Server {
 
         let endpoints = Server::endpoints(core);
 
+        debug!(
+            { address = config.address.to_string().as_str() },
+            "Starting HTTP server"
+        );
+
         let (_, server) =
             warp::serve(endpoints).bind_with_graceful_shutdown(config.address, async {
                 if let Err(e) = close_receiver.await {
                     error!("Error receiving HTTP server close signal: {}", e);
                 }
             });
-
-        info!("Started HTTP server");
 
         Server {
             server_task_handle: task::spawn(server),
