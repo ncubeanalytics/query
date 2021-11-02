@@ -1,0 +1,22 @@
+[logging]
+fmt_json = false
+
+[kafka.librdkafka_config]
+# broker connection
+"bootstrap.servers" = "localhost:9093"
+"group.id" = "some-group"
+"auto.offset.reset" = "earliest"
+
+[schemas]
+topic = "schemas"
+disabled = false
+
+[http]
+address = "127.0.0.1:8999"
+
+[postgres]
+user = "dbuser"
+password = "dbpass"
+host = "localhost"
+port = 5432
+db = "db"
