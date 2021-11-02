@@ -2,7 +2,7 @@
 fmt_json = false
 
 [kafka.librdkafka_config]
-# broker connection
+# accepts any librdkafka configuration value
 "bootstrap.servers" = "localhost:9093"
 "group.id" = "some-group"
 "auto.offset.reset" = "earliest"
