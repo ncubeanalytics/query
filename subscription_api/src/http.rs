@@ -52,10 +52,7 @@ impl Server {
 
         let endpoints = Server::endpoints(core);
 
-        debug!(
-            { address = config.address.to_string().as_str() },
-            "Starting HTTP server"
-        );
+        debug!(address = %config.address, "Starting HTTP server");
 
         let (_, server) =
             warp::serve(endpoints).bind_with_graceful_shutdown(config.address, async {

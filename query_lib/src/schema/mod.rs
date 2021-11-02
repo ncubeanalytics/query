@@ -160,8 +160,14 @@ impl SchemaTracker {
         let (startup_status_tx, startup_status_rx) = oneshot::channel();
 
         debug!(
-            {kafka = kafka.librdkafka_config.get("bootstrap.servers").unwrap_or(&"<no bootstrap.servers specified>".to_owned()).as_str(),
-            group_id = &kafka.librdkafka_config.get("group.id").unwrap_or(&"<no group.id specified>".to_owned()).as_str()},
+            kafka = %kafka
+                .librdkafka_config
+                .get("bootstrap.servers")
+                .unwrap_or(&"<no bootstrap.servers specified>".to_owned()),
+            group_id = %kafka
+                .librdkafka_config
+                .get("group.id")
+                .unwrap_or(&"<no group.id specified>".to_owned()),
             "Starting schema tracking, will connect to Kafka",
         );
 
