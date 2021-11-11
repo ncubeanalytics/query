@@ -14,10 +14,25 @@ pub struct Config {
     pub schemas: SchemasKafkaConfig,
     pub http: HTTPConfig,
     pub postgres: PostgresConfig,
+    pub subscriptions: SubscriptionsConfig,
 }
 
 impl CommonConfig for Config {
     const ENV_CONFIG: &'static str = "NCUBE_SUBSCRIPTION_API_CONFIG";
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(default)]
+pub struct SubscriptionsConfig {
+    pub default_tenant_id: Option<i32>,
+}
+
+impl Default for SubscriptionsConfig {
+    fn default() -> SubscriptionsConfig {
+        SubscriptionsConfig {
+            default_tenant_id: None,
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]

@@ -1,5 +1,4 @@
 //! HTTP API server logic.
-
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use tokio::{sync::oneshot, task, task::JoinHandle};
 use tracing::{debug, error, info};
@@ -10,7 +9,7 @@ use warp::{filters::body::BodyDeserializeError as DeserializeError, Filter, Reje
 use lib::subscription::Subscription;
 use lib::validate::error::ValidationError as LibValidationError;
 
-use crate::config::HTTPConfig;
+use crate::config::{HTTPConfig, SubscriptionsConfig};
 use crate::core::Core;
 use crate::error::Error;
 use crate::storage::error::StorageError;
@@ -47,15 +46,19 @@ where
 }
 
 impl Server {
-    pub async fn start(config: &HTTPConfig, core: Core) -> Server {
+    pub async fn start(
+        http_config: &HTTPConfig,
+        subscriptions_config: &SubscriptionsConfig,
+        core: Core,
+    ) -> Server {
         let (close_server, close_receiver) = oneshot::channel();
 
-        let endpoints = Server::endpoints(core);
+        let endpoints = Server::endpoints(core, subscriptions_config.default_tenant_id);
 
-        debug!(address = %config.address, "Starting HTTP server");
+        debug!(address = %http_config.address, "Starting HTTP server");
 
         let (_, server) =
-            warp::serve(endpoints).bind_with_graceful_shutdown(config.address, async {
+            warp::serve(endpoints).bind_with_graceful_shutdown(http_config.address, async {
                 if let Err(e) = close_receiver.await {
                     error!("Error receiving HTTP server close signal: {}", e);
                 }
@@ -67,7 +70,10 @@ impl Server {
         }
     }
 
-    fn endpoints(core: Core) -> impl Filter<Extract = impl warp::Reply, Error = Rejection> + Clone {
+    fn endpoints(
+        core: Core,
+        default_tenant_id: Option<i32>,
+    ) -> impl Filter<Extract = impl warp::Reply, Error = Rejection> + Clone {
         // endpoints to:
         // list, add, remove
         // subscriptions
@@ -75,9 +81,18 @@ impl Server {
         let mut headers = HeaderMap::new();
         headers.insert("Content-Type", "application/json".parse().unwrap());
 
+        let default_tenant_id_clone = default_tenant_id.clone();
+        let header_or_default = if let Some(default_tenant_id_clone) = default_tenant_id_clone {
+            warp::header::optional::<i32>(TENANT_HEADER)
+                .map(move |v: Option<i32>| v.unwrap_or(default_tenant_id_clone))
+                .boxed()
+        } else {
+            warp::header::<i32>(TENANT_HEADER).boxed()
+        };
+
         let subscriptions = warp::path("subscriptions")
             .map(move || core.clone())
-            .and(warp::header::<i32>(TENANT_HEADER));
+            .and(header_or_default);
 
         let list = subscriptions
             .clone()

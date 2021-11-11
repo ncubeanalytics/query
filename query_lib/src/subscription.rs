@@ -19,11 +19,6 @@ pub enum Delivery {
     PowerBIPushDataset {
         workspace_id: String,
         dataset_id: String,
-
-        // auth
-        azure_ad_app_tenant_id: String,
-        azure_ad_app_client_id: String,
-        azure_ad_app_client_secret: String,
     },
 }
 
