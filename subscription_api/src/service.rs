@@ -24,7 +24,7 @@ impl Service {
             None
         } else {
             Some(Arc::new(
-                SchemaTracker::start(&config.kafka, &config.schemas.topic).await?,
+                SchemaTracker::start(&config.kafka, &config.schemas).await?,
             ))
         };
 

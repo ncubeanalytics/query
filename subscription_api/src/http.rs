@@ -1,8 +1,7 @@
 //! HTTP API server logic.
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde::{Deserialize, Serialize, Serializer};
 use tokio::{sync::oneshot, task, task::JoinHandle};
 use tracing::{debug, error, info};
-use url::form_urlencoded;
 use warp::http::HeaderMap;
 use warp::{filters::body::BodyDeserializeError as DeserializeError, Filter, Rejection};
 
@@ -26,23 +25,7 @@ const TENANT_HEADER: &str = "X-Tenant-Id";
 #[derive(Debug, Deserialize, Serialize)]
 struct ListQueryParams {
     delivery_type: Option<String>,
-    #[serde(deserialize_with = "deserialize_query")]
     query: Option<String>,
-}
-
-fn deserialize_query<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
-where
-    D: Deserializer<'de>,
-{
-    let encoded: Option<String> = Option::deserialize(deserializer)?;
-    if let Some(enc) = encoded {
-        let decoded: String = form_urlencoded::parse(enc.as_bytes())
-            .map(|(key, val)| [key, val].concat())
-            .collect();
-        Ok(Some(decoded))
-    } else {
-        Ok(None)
-    }
 }
 
 impl Server {

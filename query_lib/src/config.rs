@@ -9,7 +9,7 @@ pub struct KafkaConfig {
     pub librdkafka_config: HashMap<String, String>,
     /// Timeout to use for Kafka broker interactions, in ms. 0 => never timeout
     #[serde(deserialize_with = "deserialize_duration")]
-    pub fetch_timeout_millis: Duration,
+    pub fetch_timeout_millis: Option<Duration>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -17,13 +17,14 @@ pub struct KafkaConfig {
 pub struct SchemasKafkaConfig {
     pub topic: String,
     pub disabled: bool,
+    pub service_url: Option<String>,
 }
 
 impl Default for KafkaConfig {
     fn default() -> KafkaConfig {
         KafkaConfig {
             librdkafka_config: HashMap::new(),
-            fetch_timeout_millis: Duration::from_secs(10),
+            fetch_timeout_millis: None,
         }
     }
 }
@@ -33,13 +34,19 @@ impl Default for SchemasKafkaConfig {
         SchemasKafkaConfig {
             topic: "schemas".to_string(),
             disabled: false,
+            service_url: None,
         }
     }
 }
 
-fn deserialize_duration<'de, D>(deserializer: D) -> Result<Duration, D::Error>
+fn deserialize_duration<'de, D>(deserializer: D) -> Result<Option<Duration>, D::Error>
 where
     D: Deserializer<'de>,
 {
-    Ok(Duration::from_millis(u64::deserialize(deserializer)?))
+    let val = u64::deserialize(deserializer)?;
+    if val == 0 {
+        Ok(None)
+    } else {
+        Ok(Some(Duration::from_millis(val)))
+    }
 }

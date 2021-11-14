@@ -1,4 +1,4 @@
-use std::net::{SocketAddr, ToSocketAddrs};
+use std::net::SocketAddr;
 
 use serde::Deserialize;
 
@@ -44,7 +44,7 @@ pub struct HTTPConfig {
 impl Default for HTTPConfig {
     fn default() -> HTTPConfig {
         HTTPConfig {
-            address: "localhost:9000".to_socket_addrs().unwrap().next().unwrap(),
+            address: ([127, 0, 0, 1], 9000).into(),
         }
     }
 }

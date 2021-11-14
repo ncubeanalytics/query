@@ -1,6 +1,14 @@
 # Query workspace
 Contains query related services and libraries.
 
+## Git submodules
+
+Grab the `common` submodule with
+
+```shell
+git submodule update --init --recursive --remote --merge
+```
+
 ## Dev environment
 To start the needed service containers for development:
 ```

@@ -20,6 +20,13 @@ pub struct Storage {
     pool: Pool,
 }
 
+const WHERE_CONDITION_DELIVERY: &str = " and delivery_type = $2";
+
+// cast to text first, otherwise tokio-postgres requires some type transformation
+// which we don't need. ideally we would fix this on the rust side to allow the
+// string through
+const WHERE_CONDITION_QUERY: &str = " and query @> $3::text::jsonb";
+
 impl Storage {
     pub fn new(config: &PostgresConfig) -> Result<Storage> {
         let pool_config = Storage::new_dp_config(config);
@@ -57,14 +64,15 @@ impl Storage {
 
         let mut params: Vec<&(dyn ToSql + Sync)> = vec![&tenant_id];
 
-        let mut where_condition = String::from("");
+        let mut where_condition =
+            String::with_capacity(WHERE_CONDITION_DELIVERY.len() + WHERE_CONDITION_QUERY.len());
 
         let delivery_type_s;
         if let Some(d) = delivery_type {
             delivery_type_s = d.trim();
             if !delivery_type_s.is_empty() {
                 params.push(&delivery_type_s);
-                where_condition.push_str(" and delivery_type = $2");
+                where_condition.push_str(WHERE_CONDITION_DELIVERY);
             }
         };
 
@@ -73,14 +81,13 @@ impl Storage {
             query_s = s.trim();
             if !query_s.is_empty() {
                 params.push(&query_s);
-                // cast to text first, otherwise tokio-postgres requires some type transformation
-                // which we don't need. ideally we would fix this on the rust side to allow the
-                // string through
-                where_condition.push_str(" and query @> $3::text::jsonb");
+
+                where_condition.push_str(WHERE_CONDITION_QUERY);
             }
         }
 
         let sql = format!(
+            // language=SQL
             r#"
 with subscriptions as (
     select subscription_id, created, schema_id, query, delivery_parameters as delivery
@@ -106,6 +113,7 @@ from subscriptions as s;
 
         let res = db
             .query_one(
+                // language=SQL
                 r#"
 					with subscription as (
 						insert into subscription(tenant_id, schema_id, query, delivery_type, delivery_parameters)
@@ -135,6 +143,7 @@ from subscriptions as s;
 
         let res = db
             .query_opt(
+                // language=SQL
                 r#"
                     with subscription as (
                         update subscription set active=false, removed=now(),

@@ -13,6 +13,7 @@ use rdkafka::{
     topic_partition_list::{Offset, TopicPartitionList},
     ClientConfig,
 };
+use reqwest::Client as HTTPClient;
 use serde::{Deserialize, Serialize};
 use tokio::{
     select,
@@ -21,7 +22,7 @@ use tokio::{
 };
 use tracing::{debug, error, error_span, info, trace, warn};
 
-use crate::config::KafkaConfig;
+use crate::config::{KafkaConfig, SchemasKafkaConfig};
 
 pub mod error;
 
@@ -143,7 +144,10 @@ pub struct SchemaTracker {
 }
 
 impl SchemaTracker {
-    pub async fn start(kafka: &KafkaConfig, schema_topic: &str) -> Result<SchemaTracker> {
+    pub async fn start(
+        kafka: &KafkaConfig,
+        schema_config: &SchemasKafkaConfig,
+    ) -> Result<SchemaTracker> {
         // create kafka schema definition consumer
         let mut consumer_config = ClientConfig::new();
 
@@ -172,13 +176,20 @@ impl SchemaTracker {
         );
 
         // start task
-        let handle = task::spawn(schema_tracker_task(
-            consumer,
-            schema_topic.to_owned(),
-            kafka.fetch_timeout_millis.into(),
-            cmds_rx,
-            startup_status_tx,
-        ));
+        let kafka_fetch_timeout_millis = kafka.fetch_timeout_millis;
+        let schema_service_url = schema_config.service_url.clone();
+        let topic = schema_config.topic.clone();
+        let handle = task::spawn(async move {
+            schema_tracker_task(
+                consumer,
+                &topic,
+                kafka_fetch_timeout_millis.into(),
+                cmds_rx,
+                startup_status_tx,
+                schema_service_url.as_deref(),
+            )
+            .await
+        });
 
         // return the error if task startup fails
         startup_status_rx
@@ -231,15 +242,52 @@ enum TaskCmd {
     },
 }
 
+#[derive(Debug, Deserialize)]
+struct SchemaQueryResult {
+    items: Vec<Schema>,
+}
+
+async fn query_schemas(schema_service_url: &str) -> std::result::Result<SchemaQueryResult, String> {
+    let http_client = HTTPClient::new();
+    let mut url = schema_service_url.to_owned();
+    url.push_str("/schema");
+    let res = http_client.get(url).send().await;
+
+    match res {
+        Err(e) => Err(format!("Network error: {}", e)),
+        Ok(res) => {
+            let status = res.status();
+
+            if status.is_client_error() || status.is_server_error() {
+                let error_response = res.text().await;
+                let error_content = match error_response {
+                    Ok(error_response) => error_response,
+                    Err(e) => format!("{}", e),
+                };
+                return Err(format!(
+                    "Server error: status: {}, content: {}",
+                    status, error_content
+                ));
+            }
+            let data = res.json::<SchemaQueryResult>().await;
+            match data {
+                Err(e) => Err(format!("Response parse error: {}", e)),
+                Ok(data) => Ok(data),
+            }
+        }
+    }
+}
+
 /// The task will first load all available schema definitions from Kafka.
 /// Once all schemas are loaded a signal will be sent through the oneshot
 /// startup status channel.
 async fn schema_tracker_task(
     consumer: StreamConsumer,
-    schema_topic: String,
+    schema_topic: &str,
     fetch_timeout: Option<Duration>,
     mut cmds_rx: mpsc::Receiver<TaskCmd>,
     startup_status_tx: oneshot::Sender<Result<()>>,
+    schema_service_to_bootstrap_from: Option<&str>,
 ) {
     let log_span = error_span!("schema_tracker_task");
     let _span_guard = log_span.enter();
@@ -249,12 +297,30 @@ async fn schema_tracker_task(
     // HashMap that will hold all schema definitions.
     let mut schemas = HashMap::new();
 
-    debug!("Loading all available schema definitions");
+    if let Some(schema_service) = schema_service_to_bootstrap_from {
+        debug!(schema_service=%schema_service, "Loading initial schema definitions from schema service");
+        match query_schemas(schema_service).await {
+            Ok(result) => {
+                debug!(
+                    "Retrieved {} schemas from schema service",
+                    result.items.len()
+                );
+                for schema in result.items {
+                    schemas.insert(schema.id, Arc::new(schema));
+                }
+            }
+            Err(e) => {
+                warn!("Failed to query schema service with error: {}", e)
+            }
+        }
+    }
+
+    debug!("Loading initial schema definitions from Kafka");
 
     // get high watermarks for schema topic to know how many schema definitions
     // we need to consume
     let (mut watermarks, assign_tpl) =
-        match get_schemas_partitions(&consumer, &schema_topic, fetch_timeout) {
+        match get_schemas_partitions(&consumer, schema_topic, fetch_timeout) {
             Ok(p) => p,
             Err(err) => {
                 error!(%err, "Error fetching schemas topic details");
@@ -373,6 +439,8 @@ fn get_schemas_partitions(
 
     debug!("Fetching watermarks for schema topic");
 
+    // XXX: fetch_timeout is bogus, should not crash the whole thing because of a timeout
+    // it should instead retry after a timeout
     let metadata = consumer.fetch_metadata(Some(schema_topic), fetch_timeout)?;
     let partitions = match metadata.topics().first() {
         Some(topic) => topic.partitions(),
