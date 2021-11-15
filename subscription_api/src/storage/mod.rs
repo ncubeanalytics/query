@@ -94,9 +94,10 @@ with subscriptions as (
     from subscription
     where tenant_id = $1 and active {where_condition}
 )
-select convert_to(
-     json_build_object('items', coalesce(json_agg(s order by created desc), '[]'::json))::text,
-    'utf8') as subscriptions
+select convert_to(json_build_object(
+    'count', count(*),
+    'items', coalesce(json_agg(s order by created desc), '[]'::json)
+)::text, 'utf8') as subscriptions
 from subscriptions as s;
 "#,
             where_condition = where_condition
