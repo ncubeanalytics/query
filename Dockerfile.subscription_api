@@ -1,11 +1,10 @@
-FROM rust:1-buster AS build
-RUN apt-get update && apt-get install -y musl-tools
-RUN rustup target add x86_64-unknown-linux-musl
+FROM rust:1.56.1-slim-bullseye AS build
+RUN apt-get update -y && apt-get install build-essential pkg-config libssl-dev -y
 WORKDIR /usr/src/query
 COPY . .
-RUN cargo install --target x86_64-unknown-linux-musl --path subscription_api/
+RUN cargo install --path subscription_api/
+RUN cargo install --path query_api/
 
-FROM scratch
-EXPOSE 8089/tcp
+FROM debian:bullseye-slim
 COPY --from=build /usr/local/cargo/bin/subscription_api /usr/local/bin/subscription_api
-CMD ["subscription_api"]
+COPY --from=build /usr/local/cargo/bin/query_api /usr/local/bin/query_api

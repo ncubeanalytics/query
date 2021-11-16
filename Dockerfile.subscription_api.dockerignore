@@ -4,5 +4,6 @@
 !query_api
 !query_lib
 !subscription_api
+!forwarder
 !vendor
 **/target

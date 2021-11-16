@@ -31,7 +31,7 @@ impl Storage {
     pub fn new(config: &PostgresConfig) -> Result<Storage> {
         let pool_config = Storage::new_dp_config(config);
 
-        // does this pre-connect to postgres?
+        // does this pre-connect to postgres? asnwer: NO
 
         let pool = pool_config.create_pool(NoTls)?;
 
