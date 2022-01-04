@@ -1,5 +1,7 @@
 //! HTTP API server logic.
 
+use std::sync::Arc;
+
 use bytes::Bytes;
 use serde::Serialize;
 use serde_json::Error as SerdeJsonError;
@@ -13,9 +15,9 @@ use warp::{
 
 use lib::validate::error::ValidationError;
 
-use crate::config::Config;
 use crate::core::Core;
 use crate::error::Error;
+use crate::{config::Config, olap::Olap};
 
 const TENANT_HEADER: &str = "X-Tenant-Id";
 
@@ -26,9 +28,12 @@ pub struct Server {
 }
 
 impl Server {
-    pub async fn start(config: &Config, core: Core) -> Server {
+    pub async fn start<O>(config: &Config, core: Arc<Core<O>>) -> Server
+    where
+        O: Olap,
+    {
         let query_filter = warp::post()
-            .map(move || core.clone())
+            .map(move || core)
             // TODO: adapt tenant id extraction after authentication is implemented
             .and(warp::header::optional::<i32>(TENANT_HEADER))
             .and(warp::path!("query" / i32))
@@ -54,12 +59,15 @@ impl Server {
         }
     }
 
-    async fn query_handler(
-        core: Core,
+    async fn query_handler<O>(
+        core: Core<O>,
         tenant_id: Option<i32>,
         schema_id: i32,
         body: Bytes,
-    ) -> Result<impl warp::Reply, Rejection> {
+    ) -> Result<impl warp::Reply, Rejection>
+    where
+        O: Olap,
+    {
         let query = serde_json::from_slice(&body).map_err(Error::from)?;
 
         Ok(core

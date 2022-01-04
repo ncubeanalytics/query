@@ -2,6 +2,7 @@
 
 use std::convert::TryFrom;
 
+use async_trait::async_trait;
 use json::JsonValue;
 use reqwest::{
     header::{HeaderMap, HeaderValue},
@@ -13,8 +14,8 @@ use url::Url;
 use lib::query::Query;
 use lib::validate::ExtendedQueries;
 
-use crate::config::Config;
 use crate::error::{Error, Result};
+use crate::{config::Config, olap::Olap};
 
 mod util;
 
@@ -27,10 +28,29 @@ mod res_key {
     pub const TOTALS: &str = "totals";
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Clickhouse {
     http: HTTPClient,
     url: Url,
+}
+
+#[async_trait]
+impl Olap for Clickhouse {
+    async fn run(&self, extended_queries: &ExtendedQueries) -> Result<JsonValue> {
+        let ch_query = ClickhouseQuery::build(extended_queries);
+
+        let result = self.send_query(ch_query).await?;
+
+        process_result(
+            // main query is the last in extended list
+            &extended_queries
+                .queries
+                .last()
+                .ok_or(Error::NoExtendedMainQuery)?
+                .query,
+            result,
+        )
+    }
 }
 
 impl Clickhouse {
@@ -61,22 +81,6 @@ impl Clickhouse {
         let http = HTTPClient::builder().default_headers(headers).build()?;
 
         Ok(Clickhouse { http, url })
-    }
-
-    pub async fn run(&self, extended_queries: &ExtendedQueries) -> Result<JsonValue> {
-        let ch_query = ClickhouseQuery::build(extended_queries);
-
-        let result = self.send_query(ch_query).await?;
-
-        process_result(
-            // main query is the last in extended list
-            &extended_queries
-                .queries
-                .last()
-                .ok_or(Error::NoExtendedMainQuery)?
-                .query,
-            result,
-        )
     }
 
     async fn send_query(&self, query: ClickhouseQuery) -> Result<JsonValue> {
