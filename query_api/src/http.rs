@@ -15,9 +15,7 @@ use warp::{
 
 use lib::validate::error::ValidationError;
 
-use crate::core::Core;
-use crate::error::Error;
-use crate::{config::Config, olap::Olap};
+use crate::{config::Config, core::Core, error::Error, olap::Olap};
 
 const TENANT_HEADER: &str = "X-Tenant-Id";
 

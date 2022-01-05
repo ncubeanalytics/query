@@ -28,7 +28,7 @@ mod res_key {
     pub const TOTALS: &str = "totals";
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct Clickhouse {
     http: HTTPClient,
     url: Url,

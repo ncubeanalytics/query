@@ -50,8 +50,6 @@ where
         self.olap.run(&extended).await
     }
 
-    /// Make sure that core is no longer used anywhere before calling this
-    /// method.
     pub async fn stop(self) {
         if let Err(err) = self.schemas.stop().await {
             error!(%err, "Error closing schema tracker");
