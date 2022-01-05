@@ -30,10 +30,10 @@ pub struct Server {
 impl Server {
     pub async fn start<O>(config: &Config, core: Arc<Core<O>>) -> Server
     where
-        O: Olap,
+        O: Olap + Send + Sync + 'static,
     {
         let query_filter = warp::post()
-            .map(move || core)
+            .map(move || core.clone())
             // TODO: adapt tenant id extraction after authentication is implemented
             .and(warp::header::optional::<i32>(TENANT_HEADER))
             .and(warp::path!("query" / i32))
@@ -60,7 +60,7 @@ impl Server {
     }
 
     async fn query_handler<O>(
-        core: Core<O>,
+        core: Arc<Core<O>>,
         tenant_id: Option<i32>,
         schema_id: i32,
         body: Bytes,
