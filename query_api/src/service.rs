@@ -4,28 +4,39 @@ use tracing::error;
 
 use lib::schema::SchemaTracker;
 
-use crate::config::Config;
+use crate::config::{Config, OlapEngine};
 use crate::core::Core;
 use crate::error::Result;
 use crate::http::Server;
+use crate::olap::impls::adw::AzureDW;
 use crate::olap::impls::ch::Clickhouse;
 
 pub struct Service {
-    core: Arc<Core<Clickhouse>>,
+    core: Arc<Core<AzureDW>>,
     http_server: Server,
 }
 
 impl Service {
     pub async fn start(config: Config) -> Result<Service> {
-        let config = Arc::new(config);
-
         // start schema tracker
-        let schemas = SchemaTracker::start(&config.kafka, &config.schemas).await?;
+        let schemas = SchemaTracker::start(&config.schema_tracker).await?;
 
         // create clickhouse client
-        let ch = Clickhouse::new(&config)?;
+        let azdw;
+        match &config.olap_engine {
+            OlapEngine::AzureDW(azure_dw_config) => {
+                azdw = AzureDW::new(
+                    &azure_dw_config.ado_connection_string,
+                    azure_dw_config.connection_pool_size,
+                );
+            }
+            OlapEngine::ClickHouse(clickhouse_config) => {
+                Clickhouse::new(clickhouse_config)?;
+                panic!("clickhouse!")
+            }
+        };
 
-        let core = Arc::new(Core::new(schemas, ch));
+        let core = Arc::new(Core::new(schemas, azdw));
 
         // start http api server
         let http_server = Server::start(&config, core.clone()).await;

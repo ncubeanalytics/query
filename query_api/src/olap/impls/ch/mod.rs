@@ -15,7 +15,7 @@ use lib::query::Query;
 use lib::validate::ExtendedQueries;
 
 use crate::error::{Error, Result};
-use crate::{config::Config, olap::Olap};
+use crate::{config::ClickhouseConfig, olap::Olap};
 
 mod util;
 
@@ -54,27 +54,27 @@ impl Olap for Clickhouse {
 }
 
 impl Clickhouse {
-    pub fn new(config: &Config) -> Result<Clickhouse> {
+    pub fn new(config: &ClickhouseConfig) -> Result<Clickhouse> {
         // url will be built manually. using parse just to create it
         let mut url = Url::parse("http://a").expect("impossible");
 
-        url.set_host(Some(&config.clickhouse.host))
+        url.set_host(Some(&config.host))
             .map_err(|_| Error::ch_http("could not set url host"))?;
 
-        url.set_port(Some(config.clickhouse.port))
+        url.set_port(Some(config.port))
             .map_err(|_| Error::ch_http("could not set url port"))?;
 
-        if let Some(u) = &config.clickhouse.user {
+        if let Some(u) = &config.user {
             url.set_username(u)
                 .map_err(|_| Error::ch_http("could not set url user"))?;
         }
 
-        url.set_password(config.clickhouse.password.as_deref())
+        url.set_password(config.password.as_deref())
             .map_err(|_| Error::ch_http("could not set url password"))?;
 
         // put the configured database in the headers
         let mut headers = HeaderMap::with_capacity(1);
-        let db_header_value = HeaderValue::try_from(&config.clickhouse.database)
+        let db_header_value = HeaderValue::try_from(&config.database)
             .map_err(|_| Error::ch_http("could not set database header"))?;
         headers.insert("X-ClickHouse-Database", db_header_value);
 

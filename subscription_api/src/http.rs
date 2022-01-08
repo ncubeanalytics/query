@@ -61,7 +61,7 @@ impl Server {
         // list, add, remove
         // subscriptions
 
-        let mut headers = HeaderMap::new();
+        let mut headers = HeaderMap::with_capacity(1);
         headers.insert("Content-Type", "application/json".parse().unwrap());
 
         let default_tenant_id_clone = default_tenant_id.clone();

@@ -14,10 +14,11 @@ pub struct KafkaConfig {
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default)]
-pub struct SchemasKafkaConfig {
+pub struct SchemaTrackerConfig {
     pub topic: String,
     pub disabled: bool,
     pub service_url: Option<String>,
+    pub kafka: KafkaConfig,
 }
 
 impl Default for KafkaConfig {
@@ -29,12 +30,13 @@ impl Default for KafkaConfig {
     }
 }
 
-impl Default for SchemasKafkaConfig {
-    fn default() -> SchemasKafkaConfig {
-        SchemasKafkaConfig {
+impl Default for SchemaTrackerConfig {
+    fn default() -> SchemaTrackerConfig {
+        SchemaTrackerConfig {
             topic: "schemas".to_string(),
             disabled: false,
             service_url: None,
+            kafka: Default::default(),
         }
     }
 }

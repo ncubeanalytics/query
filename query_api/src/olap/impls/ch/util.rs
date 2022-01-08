@@ -314,6 +314,7 @@ impl ClickhouseQuery {
     fn add_agg_fn_name(&mut self, metric: &Metric, agg_fn: &str) {
         self.sql.push_str(agg_fn);
 
+        // FIXME: the if() seems completely misplaced with regard to all its surroundings
         if !metric.filters.is_empty() {
             self.sql.push_str("If");
         }
@@ -571,8 +572,8 @@ impl ClickhouseQuery {
                         ClickhouseDataType::Identifier,
                         None,
                     );
-
-                    self.sql.push('>');
+                    //FIXME: range should be inclusive (x >= low_value AND x <= high_value)
+                    self.sql.push_str(">=");
 
                     let target_data_type = source_fields.get(field.as_str()).copied();
 
@@ -590,7 +591,7 @@ impl ClickhouseQuery {
                     // field has been added to param map already
                     self.add_sql_param(field_name, ClickhouseDataType::Identifier, None);
 
-                    self.sql.push('<');
+                    self.sql.push_str("<=");
 
                     let high_value_name = &self.filter_value_name(filter);
 

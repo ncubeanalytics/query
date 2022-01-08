@@ -2,7 +2,7 @@ use std::net::SocketAddr;
 
 use serde::Deserialize;
 
-use lib::config::{KafkaConfig, SchemasKafkaConfig};
+use lib::config::SchemaTrackerConfig;
 
 use common::{config::CommonConfig, logging::LoggingConfig};
 
@@ -10,8 +10,7 @@ use common::{config::CommonConfig, logging::LoggingConfig};
 #[serde(default)]
 pub struct Config {
     pub logging: LoggingConfig,
-    pub kafka: KafkaConfig,
-    pub schemas: SchemasKafkaConfig,
+    pub schema_tracker: SchemaTrackerConfig,
     pub http: HTTPConfig,
     pub postgres: PostgresConfig,
     pub subscriptions: SubscriptionsConfig,

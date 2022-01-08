@@ -8,7 +8,7 @@ use serde_json::Error as SerdeJsonError;
 use tokio::{sync::oneshot, task, task::JoinHandle};
 use tracing::{error, info};
 use warp::{
-    http::StatusCode,
+    http::{HeaderMap, StatusCode},
     reply::{self, Json, WithStatus},
     Filter, Rejection,
 };
@@ -30,6 +30,9 @@ impl Server {
     where
         O: Olap + Send + Sync + 'static,
     {
+        let mut headers = HeaderMap::with_capacity(1);
+        headers.insert("Content-Type", "application/json".parse().unwrap());
+
         let query_filter = warp::post()
             .map(move || core.clone())
             // TODO: adapt tenant id extraction after authentication is implemented
@@ -38,7 +41,8 @@ impl Server {
             // parse json in query_handler for easier error handling
             .and(warp::body::bytes())
             .and_then(Server::query_handler)
-            .recover(handle_error);
+            .recover(handle_error)
+            .with(warp::reply::with::headers(headers));
 
         let (close_server, close_receiver) = oneshot::channel();
 

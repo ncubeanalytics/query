@@ -2,18 +2,39 @@ use std::net::{SocketAddr, ToSocketAddrs};
 
 use serde::Deserialize;
 
-use lib::config::{KafkaConfig, SchemasKafkaConfig};
+use lib::config::SchemaTrackerConfig;
 
 use common::{config::CommonConfig, logging::LoggingConfig};
 
+#[derive(Debug, Deserialize)]
+pub struct AzureDWConfig {
+    pub ado_connection_string: String,
+    pub connection_pool_size: u32,
+}
+
+#[derive(Debug, Deserialize)]
+pub enum OlapEngine {
+    #[serde(rename = "azure_dw")]
+    AzureDW(AzureDWConfig),
+    #[serde(rename = "clickhouse")]
+    ClickHouse(ClickhouseConfig),
+}
+
+impl Default for OlapEngine {
+    fn default() -> OlapEngine {
+        OlapEngine::AzureDW(AzureDWConfig {
+            ado_connection_string: "".to_owned(),
+            connection_pool_size: 10,
+        })
+    }
+}
+
 #[derive(Debug, Default, Deserialize)]
-#[serde(default)]
 pub struct Config {
     pub logging: LoggingConfig,
-    pub kafka: KafkaConfig,
-    pub schemas: SchemasKafkaConfig,
-    pub clickhouse: ClickhouseConfig,
+    pub schema_tracker: SchemaTrackerConfig,
     pub http: HTTPConfig,
+    pub olap_engine: OlapEngine,
 }
 
 impl CommonConfig for Config {

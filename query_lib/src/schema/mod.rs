@@ -22,7 +22,7 @@ use tokio::{
 };
 use tracing::{debug, error, error_span, info, trace, warn};
 
-use crate::config::{KafkaConfig, SchemasKafkaConfig};
+use crate::config::SchemaTrackerConfig;
 
 pub mod error;
 
@@ -144,14 +144,11 @@ pub struct SchemaTracker {
 }
 
 impl SchemaTracker {
-    pub async fn start(
-        kafka: &KafkaConfig,
-        schema_config: &SchemasKafkaConfig,
-    ) -> Result<SchemaTracker> {
+    pub async fn start(schema_config: &SchemaTrackerConfig) -> Result<SchemaTracker> {
         // create kafka schema definition consumer
         let mut consumer_config = ClientConfig::new();
 
-        for (key, value) in &kafka.librdkafka_config {
+        for (key, value) in &schema_config.kafka.librdkafka_config {
             consumer_config.set(key, value);
         }
 
@@ -164,11 +161,11 @@ impl SchemaTracker {
         let (startup_status_tx, startup_status_rx) = oneshot::channel();
 
         debug!(
-            kafka = %kafka
+            kafka = %schema_config.kafka
                 .librdkafka_config
                 .get("bootstrap.servers")
                 .unwrap_or(&"<no bootstrap.servers specified>".to_owned()),
-            group_id = %kafka
+            group_id = %schema_config.kafka
                 .librdkafka_config
                 .get("group.id")
                 .unwrap_or(&"<no group.id specified>".to_owned()),
@@ -176,7 +173,7 @@ impl SchemaTracker {
         );
 
         // start task
-        let kafka_fetch_timeout_millis = kafka.fetch_timeout_millis;
+        let kafka_fetch_timeout_millis = schema_config.kafka.fetch_timeout_millis;
         let schema_service_url = schema_config.service_url.clone();
         let topic = schema_config.topic.clone();
         let handle = task::spawn(async move {
