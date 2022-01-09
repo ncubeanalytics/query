@@ -11,9 +11,8 @@ use common::{config::CommonConfig, logging::LoggingConfig};
 pub struct Config {
     pub logging: LoggingConfig,
     pub schema_tracker: SchemaTrackerConfig,
-    pub http: HTTPConfig,
+    pub service: ServiceConfig,
     pub postgres: PostgresConfig,
-    pub subscriptions: SubscriptionsConfig,
 }
 
 impl CommonConfig for Config {
@@ -22,28 +21,16 @@ impl CommonConfig for Config {
 
 #[derive(Debug, Deserialize)]
 #[serde(default)]
-pub struct SubscriptionsConfig {
+pub struct ServiceConfig {
+    pub http_address: SocketAddr,
     pub default_tenant_id: Option<i32>,
 }
 
-impl Default for SubscriptionsConfig {
-    fn default() -> SubscriptionsConfig {
-        SubscriptionsConfig {
+impl Default for ServiceConfig {
+    fn default() -> Self {
+        Self {
+            http_address: ([127, 0, 0, 1], 9000).into(),
             default_tenant_id: None,
-        }
-    }
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(default)]
-pub struct HTTPConfig {
-    pub address: SocketAddr,
-}
-
-impl Default for HTTPConfig {
-    fn default() -> HTTPConfig {
-        HTTPConfig {
-            address: ([127, 0, 0, 1], 9000).into(),
         }
     }
 }

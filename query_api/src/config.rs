@@ -21,8 +21,8 @@ pub enum OlapEngine {
 }
 
 impl Default for OlapEngine {
-    fn default() -> OlapEngine {
-        OlapEngine::AzureDW(AzureDWConfig {
+    fn default() -> Self {
+        Self::AzureDW(AzureDWConfig {
             ado_connection_string: "".to_owned(),
             connection_pool_size: 10,
         })
@@ -39,7 +39,7 @@ pub struct SchemaTable {
 pub struct Config {
     pub logging: LoggingConfig,
     pub schema_tracker: SchemaTrackerConfig,
-    pub http: HTTPConfig,
+    pub service: ServiceConfig,
     pub olap_engine: OlapEngine,
     pub schema_table: Vec<SchemaTable>,
 }
@@ -58,15 +58,9 @@ pub struct ClickhouseConfig {
     pub password: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(default)]
-pub struct HTTPConfig {
-    pub address: SocketAddr,
-}
-
 impl Default for ClickhouseConfig {
-    fn default() -> ClickhouseConfig {
-        ClickhouseConfig {
+    fn default() -> Self {
+        Self {
             host: "localhost".to_string(),
             port: 18123,
             database: "default".to_string(),
@@ -76,10 +70,18 @@ impl Default for ClickhouseConfig {
     }
 }
 
-impl Default for HTTPConfig {
-    fn default() -> HTTPConfig {
-        HTTPConfig {
-            address: "localhost:9000".to_socket_addrs().unwrap().next().unwrap(),
+#[derive(Debug, Deserialize)]
+#[serde(default)]
+pub struct ServiceConfig {
+    pub http_address: SocketAddr,
+    pub default_tenant_id: Option<i32>,
+}
+
+impl Default for ServiceConfig {
+    fn default() -> Self {
+        Self {
+            http_address: "localhost:9000".to_socket_addrs().unwrap().next().unwrap(),
+            default_tenant_id: None,
         }
     }
 }

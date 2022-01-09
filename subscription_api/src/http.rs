@@ -8,7 +8,7 @@ use warp::{filters::body::BodyDeserializeError as DeserializeError, Filter, Reje
 use lib::subscription::Subscription;
 use lib::validate::error::ValidationError as LibValidationError;
 
-use crate::config::{HTTPConfig, SubscriptionsConfig};
+use crate::config::ServiceConfig;
 use crate::core::Core;
 use crate::error::Error;
 use crate::storage::error::StorageError;
@@ -29,19 +29,15 @@ struct ListQueryParams {
 }
 
 impl Server {
-    pub async fn start(
-        http_config: &HTTPConfig,
-        subscriptions_config: &SubscriptionsConfig,
-        core: Core,
-    ) -> Server {
+    pub async fn start(config: &ServiceConfig, core: Core) -> Server {
         let (close_server, close_receiver) = oneshot::channel();
 
-        let endpoints = Server::endpoints(core, subscriptions_config.default_tenant_id);
+        let endpoints = Server::endpoints(core, config.default_tenant_id);
 
-        debug!(address = %http_config.address, "Starting HTTP server");
+        debug!(address = %config.http_address, "Starting HTTP server");
 
         let (_, server) =
-            warp::serve(endpoints).bind_with_graceful_shutdown(http_config.address, async {
+            warp::serve(endpoints).bind_with_graceful_shutdown(config.http_address, async {
                 if let Err(e) = close_receiver.await {
                     error!("Error receiving HTTP server close signal: {}", e);
                 }

@@ -34,7 +34,7 @@ impl Service {
         let core = Core::new(storage, schemas.clone());
 
         // start http api server
-        let http_server = Server::start(&config.http, &config.subscriptions, core.clone()).await;
+        let http_server = Server::start(&config.service, core.clone()).await;
 
         Ok(Service {
             core,

@@ -9,7 +9,7 @@ use tracing::debug;
 use tiberius::numeric::BigDecimal;
 use tiberius::time::chrono::{DateTime, FixedOffset, NaiveDate, NaiveDateTime, NaiveTime};
 use tiberius::FromSqlOwned;
-use tiberius::{Client, ColumnData, Config, Row};
+use tiberius::{ColumnData, Row};
 // use tokio::net::TcpStream;
 // use tokio_util::compat::{Compat, TokioAsyncWriteCompatExt};
 use crate::olap::Olap;

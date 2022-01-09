@@ -28,6 +28,7 @@ pub mod error;
 
 use error::{Error, Result};
 
+const KAFKA_UNMANAGED_GROUP: &str = "_unmanaged_group";
 const CHAN_CAP: usize = 512;
 
 /// Schema data, in the format sent by schema_push.
@@ -154,6 +155,10 @@ impl SchemaTracker {
 
         // XXX: could allow overriding this with a warning
         consumer_config.set("enable.auto.commit", "false");
+        // group.id is mandatory even though it is completely unused if no subscribe() or commit()
+        // is called
+        // https://github.com/edenhill/librdkafka/issues/593
+        consumer_config.set("group.id", KAFKA_UNMANAGED_GROUP);
 
         let consumer = consumer_config.create()?;
 
@@ -174,7 +179,7 @@ impl SchemaTracker {
 
         // start task
         let kafka_fetch_timeout_millis = schema_config.kafka.fetch_timeout_millis;
-        let schema_service_url = schema_config.service_url.clone();
+        let schema_service_url = schema_config.schema_service_url.clone();
         let topic = schema_config.topic.clone();
         let handle = task::spawn(async move {
             schema_tracker_task(
@@ -284,7 +289,7 @@ async fn schema_tracker_task(
     fetch_timeout: Option<Duration>,
     mut cmds_rx: mpsc::Receiver<TaskCmd>,
     startup_status_tx: oneshot::Sender<Result<()>>,
-    schema_service_to_bootstrap_from: Option<&str>,
+    schema_service_url_to_bootstrap_from: Option<&str>,
 ) {
     let log_span = error_span!("schema_tracker_task");
     let _span_guard = log_span.enter();
@@ -294,9 +299,9 @@ async fn schema_tracker_task(
     // HashMap that will hold all schema definitions.
     let mut schemas = HashMap::new();
 
-    if let Some(schema_service) = schema_service_to_bootstrap_from {
-        debug!(schema_service=%schema_service, "Loading initial schema definitions from schema service");
-        match query_schemas(schema_service).await {
+    if let Some(schema_service_url) = schema_service_url_to_bootstrap_from {
+        debug!(schema_service_url=%schema_service_url, "Loading initial schema definitions from schema service");
+        match query_schemas(schema_service_url).await {
             Ok(result) => {
                 debug!(
                     "Retrieved {} schemas from schema service",

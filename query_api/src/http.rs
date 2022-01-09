@@ -7,7 +7,7 @@ use bytes::Bytes;
 use serde::Serialize;
 use serde_json::Error as SerdeJsonError;
 use tokio::{sync::oneshot, task, task::JoinHandle};
-use tracing::{error, info};
+use tracing::{debug, error, info};
 use warp::{
     http::{HeaderMap, StatusCode},
     reply::{self, Json, WithStatus},
@@ -41,11 +41,19 @@ impl Server {
             .map(|SchemaTable { schema_id, table }| (*schema_id, table.clone()))
             .collect();
 
+        let default_tenant_id_clone = config.service.default_tenant_id.clone();
+        let header_or_default = if let Some(default_tenant_id_clone) = default_tenant_id_clone {
+            warp::header::optional::<i32>(TENANT_HEADER)
+                .map(move |v: Option<i32>| v.unwrap_or(default_tenant_id_clone))
+                .boxed()
+        } else {
+            warp::header::<i32>(TENANT_HEADER).boxed()
+        };
+
         let query_filter = warp::post()
             .map(move || (core.clone(), schema_table.clone()))
             .untuple_one()
-            // TODO: adapt tenant id extraction after authentication is implemented
-            .and(warp::header::optional::<i32>(TENANT_HEADER))
+            .and(header_or_default)
             .and(warp::path!("query" / i32))
             // parse json in query_handler for easier error handling
             .and(warp::body::bytes())
@@ -55,12 +63,16 @@ impl Server {
 
         let (close_server, close_receiver) = oneshot::channel();
 
-        let (_, server) =
-            warp::serve(query_filter).bind_with_graceful_shutdown(config.http.address, async {
+        debug!(address = %config.service.http_address, "Starting HTTP server");
+
+        let (_, server) = warp::serve(query_filter).bind_with_graceful_shutdown(
+            config.service.http_address,
+            async {
                 if let Err(e) = close_receiver.await {
                     error!("Error receiving HTTP server close signal: {}", e);
                 }
-            });
+            },
+        );
 
         info!("Started HTTP server");
 
@@ -73,7 +85,7 @@ impl Server {
     async fn query_handler<O>(
         core: Arc<Core<O>>,
         schema_table: HashMap<i32, String>,
-        tenant_id: Option<i32>,
+        tenant_id: i32,
         schema_id: i32,
         body: Bytes,
     ) -> Result<impl warp::Reply, Rejection>
@@ -81,9 +93,8 @@ impl Server {
         O: Olap,
     {
         let query = serde_json::from_slice(&body).map_err(Error::from)?;
-        // FIXME: grab from default tenant id
         Ok(core
-            .run_query(query, tenant_id.unwrap_or(1), schema_id, schema_table)
+            .run_query(query, tenant_id, schema_id, schema_table)
             .await
             .map(|res| res.dump())?)
     }

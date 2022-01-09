@@ -17,7 +17,7 @@ pub struct KafkaConfig {
 pub struct SchemaTrackerConfig {
     pub topic: String,
     pub disabled: bool,
-    pub service_url: Option<String>,
+    pub schema_service_url: Option<String>,
     pub kafka: KafkaConfig,
 }
 
@@ -35,7 +35,7 @@ impl Default for SchemaTrackerConfig {
         SchemaTrackerConfig {
             topic: "schemas".to_string(),
             disabled: false,
-            service_url: None,
+            schema_service_url: None,
             kafka: Default::default(),
         }
     }

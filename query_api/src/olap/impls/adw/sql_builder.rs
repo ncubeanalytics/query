@@ -1,8 +1,6 @@
 use std::collections::HashMap;
 
-use lib::query::{
-    Direction, Drilldown, Filter, FilterKind, FilterValue, Metric, MetricOp, Nulls, Sort,
-};
+use lib::query::{Direction, Drilldown, Filter, FilterKind, FilterValue, Metric, MetricOp, Sort};
 use lib::validate::{ExtendedQueries, ExtendedQuery, Fields};
 
 pub fn build_sql<'a>(extended_queries: &'a ExtendedQueries, table: &str) -> String {
