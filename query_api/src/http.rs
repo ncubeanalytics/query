@@ -1,5 +1,6 @@
 //! HTTP API server logic.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use bytes::Bytes;
@@ -15,6 +16,7 @@ use warp::{
 
 use lib::validate::error::ValidationError;
 
+use crate::config::SchemaTable;
 use crate::{config::Config, core::Core, error::Error, olap::Olap};
 
 const TENANT_HEADER: &str = "X-Tenant-Id";
@@ -33,8 +35,15 @@ impl Server {
         let mut headers = HeaderMap::with_capacity(1);
         headers.insert("Content-Type", "application/json".parse().unwrap());
 
+        let schema_table: HashMap<i32, String> = config
+            .schema_table
+            .iter()
+            .map(|SchemaTable { schema_id, table }| (*schema_id, table.clone()))
+            .collect();
+
         let query_filter = warp::post()
-            .map(move || core.clone())
+            .map(move || (core.clone(), schema_table.clone()))
+            .untuple_one()
             // TODO: adapt tenant id extraction after authentication is implemented
             .and(warp::header::optional::<i32>(TENANT_HEADER))
             .and(warp::path!("query" / i32))
@@ -63,6 +72,7 @@ impl Server {
 
     async fn query_handler<O>(
         core: Arc<Core<O>>,
+        schema_table: HashMap<i32, String>,
         tenant_id: Option<i32>,
         schema_id: i32,
         body: Bytes,
@@ -71,9 +81,9 @@ impl Server {
         O: Olap,
     {
         let query = serde_json::from_slice(&body).map_err(Error::from)?;
-
+        // FIXME: grab from default tenant id
         Ok(core
-            .run_query(query, tenant_id.unwrap_or(1), schema_id)
+            .run_query(query, tenant_id.unwrap_or(1), schema_id, schema_table)
             .await
             .map(|res| res.dump())?)
     }
@@ -191,7 +201,8 @@ async fn handle_error(err: Rejection) -> Result<WithStatus<Json>, Rejection> {
                 StatusCode::BAD_REQUEST,
                 reply::json(&ApiErrors::validation_list(errs)),
             ),
-            Error::Validation(err @ SchemaNotFound { .. }) => (
+            Error::Validation(err @ SchemaNotFound { .. })
+            | Error::Validation(err @ SchemaNotConfigured { .. }) => (
                 StatusCode::NOT_FOUND,
                 reply::json(&ApiErrors::validation(err)),
             ),
@@ -211,6 +222,7 @@ async fn handle_error(err: Rejection) -> Result<WithStatus<Json>, Rejection> {
             | Error::ClickhouseHttp { .. }
             | Error::Reqwest(_)
             | Error::BadClickhouseHttpQuery { .. }
+            | Error::AzureDWError(_)
             | Error::NoExtendedMainQuery => {
                 error!(%err, "Encountered internal error");
 

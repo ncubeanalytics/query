@@ -2,6 +2,7 @@
 //! business logic, etc...) and exposes a way to run a given query.
 
 use json::JsonValue;
+use std::collections::HashMap;
 use tracing::error;
 
 use lib::query::Query;
@@ -30,6 +31,7 @@ where
         query: Query,
         tenant_id: i32,
         schema_id: i32,
+        schema_table: HashMap<i32, String>,
     ) -> Result<JsonValue> {
         // get the schema
         let schema = self
@@ -43,11 +45,21 @@ where
             return Err(ValidationError::schema_not_found(schema_id).into());
         }
 
+        let table;
+        match schema_table.get(&schema_id) {
+            Some(t) => {
+                table = t;
+            }
+            None => {
+                return Err(ValidationError::schema_not_configured(schema_id).into());
+            }
+        }
+
         // validate the query
         let extended = validate_extend(query, &schema)?;
 
         // run the query
-        self.olap.run(&extended).await
+        self.olap.run(&extended, table).await
     }
 
     pub async fn stop(self) {

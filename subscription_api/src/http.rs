@@ -137,6 +137,9 @@ impl Server {
             let (status_code, body) = match err {
                 Error::Validation(
                     err @ ValidationError::Lib(LibValidationError::SchemaNotFound { .. }),
+                )
+                | Error::Validation(
+                    err @ ValidationError::Lib(LibValidationError::SchemaNotConfigured { .. }),
                 ) => (
                     warp::http::StatusCode::NOT_FOUND,
                     warp::reply::json(&ApiErrors::validation(err)),

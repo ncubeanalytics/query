@@ -20,6 +20,9 @@ pub enum ValidationError {
     SchemaNoRevisions {
         schema_id: i32,
     },
+    SchemaNotConfigured {
+        schema_id: i32,
+    },
     NoMetrics,
     MetricFieldNotFound {
         metric_name: String,
@@ -108,6 +111,10 @@ impl ValidationError {
 
     pub fn schema_no_revisions(schema_id: i32) -> ValidationError {
         ValidationError::SchemaNoRevisions { schema_id }
+    }
+
+    pub fn schema_not_configured(schema_id: i32) -> ValidationError {
+        ValidationError::SchemaNotConfigured { schema_id }
     }
 
     pub fn metric_field_not_found(
@@ -265,9 +272,12 @@ impl fmt::Display for ValidationError {
         use ValidationError::*;
 
         match self {
-            SchemaNotFound { schema_id } => write!(f, "Schema with id {} not found", schema_id),
+            SchemaNotFound { schema_id } => write!(f, "Schema '{}' not found", schema_id),
             SchemaNoRevisions { schema_id } => {
                 write!(f, "Schema with id {} has no revisions", schema_id)
+            }
+            SchemaNotConfigured { schema_id } => {
+                write!(f, "Schema '{}' not configured for query", schema_id)
             }
             NoMetrics => write!(f, "Query must contain at least 1 metric"),
             MetricFieldNotFound {

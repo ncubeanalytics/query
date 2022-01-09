@@ -9,5 +9,5 @@ pub mod impls;
 
 #[async_trait]
 pub trait Olap {
-    async fn run(&self, extended_queries: &ExtendedQueries) -> Result<JsonValue>;
+    async fn run(&self, extended_queries: &ExtendedQueries, table: &str) -> Result<JsonValue>;
 }

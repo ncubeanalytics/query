@@ -28,7 +28,7 @@ impl Service {
                 azdw = AzureDW::new(
                     &azure_dw_config.ado_connection_string,
                     azure_dw_config.connection_pool_size,
-                );
+                )?;
             }
             OlapEngine::ClickHouse(clickhouse_config) => {
                 Clickhouse::new(clickhouse_config)?;

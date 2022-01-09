@@ -84,8 +84,6 @@ impl ExtendedQuery {
 #[derive(Debug)]
 pub struct ExtendedQueries {
     pub queries: Vec<ExtendedQuery>,
-    /// ID of the schema that this query runs on.
-    pub schema_id: i32,
 }
 
 /// A list of field names and their data types available for a query to use.
@@ -154,7 +152,6 @@ pub fn validate_extend(
     let mut extended_queries = ExtendedQueries {
         // +1 for main query
         queries: Vec::with_capacity(subqueries.len() + 1),
-        schema_id: schema.id,
     };
 
     // innermost subquery is validated against schema

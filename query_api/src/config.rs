@@ -29,12 +29,19 @@ impl Default for OlapEngine {
     }
 }
 
+#[derive(Debug, Deserialize)]
+pub struct SchemaTable {
+    pub schema_id: i32,
+    pub table: String,
+}
+
 #[derive(Debug, Default, Deserialize)]
 pub struct Config {
     pub logging: LoggingConfig,
     pub schema_tracker: SchemaTrackerConfig,
     pub http: HTTPConfig,
     pub olap_engine: OlapEngine,
+    pub schema_table: Vec<SchemaTable>,
 }
 
 impl CommonConfig for Config {

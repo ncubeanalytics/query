@@ -42,15 +42,14 @@ impl ClickhouseQuery {
         }
     }
 
-    pub fn build(extended_queries: &ExtendedQueries) -> ClickhouseQuery {
+    pub fn build(extended_queries: &ExtendedQueries, table: &str) -> ClickhouseQuery {
         let mut ch_query = ClickhouseQuery::new();
 
         // main query is the last in the list
         if let Some((main_query, subqueries)) = extended_queries.queries.split_last() {
-            let last_cte_name = ch_query.add_cte_list(subqueries, extended_queries.schema_id);
+            let last_cte_name = ch_query.add_cte_list(subqueries, table);
 
-            let source_name = last_cte_name
-                .unwrap_or_else(|| Self::schema_table_name(extended_queries.schema_id));
+            let source_name = last_cte_name.unwrap_or_else(|| table.to_owned());
 
             // column order is relevant
             ch_query.add_query(main_query, source_name, true);
@@ -63,7 +62,7 @@ impl ClickhouseQuery {
     }
 
     /// Returns the name of the last CTE.
-    fn add_cte_list(&mut self, subqueries: &[ExtendedQuery], schema_id: i32) -> Option<String> {
+    fn add_cte_list(&mut self, subqueries: &[ExtendedQuery], table: &str) -> Option<String> {
         // stop if no subqueries
         if subqueries.is_empty() {
             return None;
@@ -72,7 +71,7 @@ impl ClickhouseQuery {
         self.sql.push_str("WITH\n");
 
         // first source is the schema table
-        let mut source_name = Self::schema_table_name(schema_id);
+        let mut source_name = table.to_owned();
 
         let mut subqueries = subqueries.iter();
 
@@ -769,10 +768,6 @@ impl ClickhouseQuery {
         if target_data_type == Some(DataType::Timestamp) {
             self.sql.push(')');
         }
-    }
-
-    fn schema_table_name(schema_id: i32) -> String {
-        format!("table_{}", schema_id)
     }
 
     fn subquery_name(&mut self) -> String {

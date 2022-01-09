@@ -36,8 +36,8 @@ pub struct Clickhouse {
 
 #[async_trait]
 impl Olap for Clickhouse {
-    async fn run(&self, extended_queries: &ExtendedQueries) -> Result<JsonValue> {
-        let ch_query = ClickhouseQuery::build(extended_queries);
+    async fn run(&self, extended_queries: &ExtendedQueries, table: &str) -> Result<JsonValue> {
+        let ch_query = ClickhouseQuery::build(extended_queries, table);
 
         let result = self.send_query(ch_query).await?;
 

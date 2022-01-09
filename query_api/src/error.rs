@@ -10,6 +10,7 @@ use serde_json::Error as SerdeJsonError;
 use lib::schema::error::Error as SchemaError;
 use lib::validate::error::*;
 
+use crate::olap::impls::adw::AzureDWError;
 use common::config::ConfigError;
 use common::logging::LoggingError;
 
@@ -35,6 +36,7 @@ pub enum Error {
         status: StatusCode,
         details: String,
     },
+    AzureDWError(AzureDWError),
     Validation(ValidationError),
     ValidationList(Vec<ValidationError>),
     /// Used when the list of extended queries does not contain at least 1 (the
@@ -73,6 +75,7 @@ impl fmt::Display for Error {
                 "Received error status code from clickhouse HTTP query request: {}. Details: {}",
                 status, details
             ),
+            AzureDWError(e) => write!(f, "Azure DW error: {}", e),
             Validation(e) => write!(f, "Validation error: {}", e),
             ValidationList(e) => {
                 write!(f, "Validation errors: ")?;
@@ -102,6 +105,7 @@ impl StdError for Error {
             ClickhouseHttp { .. } => None,
             Reqwest(e) => Some(e),
             BadClickhouseHttpQuery { .. } => None,
+            AzureDWError(e) => Some(e),
             Validation(e) => Some(e),
             ValidationList(_) => None,
             NoExtendedMainQuery => None,
@@ -154,6 +158,12 @@ impl From<SchemaError> for Error {
 impl From<ReqError> for Error {
     fn from(e: ReqError) -> Error {
         Error::Reqwest(e)
+    }
+}
+
+impl From<AzureDWError> for Error {
+    fn from(e: AzureDWError) -> Error {
+        Error::AzureDWError(e)
     }
 }
 
