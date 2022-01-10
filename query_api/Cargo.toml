@@ -38,7 +38,7 @@ features = ["stream"]
 
 [dependencies.tiberius]
 version = "0.6.5"
-features= ["vendored-openssl", "chrono", "rust_decimal", "bigdecimal"]
+features= ["chrono", "rust_decimal", "bigdecimal"]
 
 [dependencies.tokio-util]
 version = "0.6.9"
