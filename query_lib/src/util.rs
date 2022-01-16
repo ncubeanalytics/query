@@ -323,7 +323,7 @@ pub mod test {
                     name: None,
                     field: "test_field_name".to_string(),
                 },
-                "drilldown_test_field_name",
+                "test_field_name",
             ),
         ];
 

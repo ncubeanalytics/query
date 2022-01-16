@@ -245,7 +245,17 @@ fn validate_columns(
     // * all names in `query.columns` must be defined as metrics or drilldown
     // * `query.columns` must have no duplicates
 
-    let (mut exposed, mut errs) = validate_metrics(query, source_fields);
+    let mut exposed = SourceFields {
+        fields: HashMap::with_capacity(query.metrics.len() + query.drilldown.len()),
+        kind: SourceKind::Subquery,
+    };
+
+    // must have at least 1 metric or drilldown
+    if query.metrics.is_empty() && query.drilldown.is_empty() {
+        return (exposed, vec![ValidationError::NoMetricsOrDrilldown]);
+    }
+
+    let mut errs = validate_metrics(query, source_fields, &mut exposed);
 
     // because drilldown validation is simple and it's easier to add exposed
     // drilldown fields directly, we validate drilldown here instead of a
@@ -302,7 +312,8 @@ fn validate_columns(
 fn validate_metrics(
     query: &Query,
     source_fields: &SourceFields,
-) -> (SourceFields, Vec<ValidationError>) {
+    exposed: &mut SourceFields,
+) -> Vec<ValidationError> {
     // rules:
     // * query must have at least 1 metric
     // * all metric fields must exist in source (source_fields)
@@ -310,17 +321,6 @@ fn validate_metrics(
     // * metrics with field lists (sum, count distinct) must have at least 1 field
     // * quantile fraction must be between 0 and 1
     // * filters must be valid, just like the query filters
-
-    // preallocate for drilldown fields as well
-    let mut exposed = SourceFields {
-        fields: HashMap::with_capacity(query.metrics.len() + query.drilldown.len()),
-        kind: SourceKind::Subquery,
-    };
-
-    // must have at least 1 metric
-    if query.metrics.is_empty() {
-        return (exposed, vec![ValidationError::NoMetrics]);
-    }
 
     let mut errs = Vec::with_capacity(DEF_ERR_CAP);
 
@@ -434,7 +434,7 @@ fn validate_metrics(
         }
     }
 
-    (exposed, errs)
+    errs
 }
 
 /// Validate a number metric field.
@@ -690,7 +690,11 @@ mod test {
                 vec![SubqueryTotals],
             ),
             // no metrics
-            (Query::with_metrics(vec![]), schema_1(), vec![NoMetrics]),
+            (
+                Query::with_metrics(vec![]),
+                schema_1(),
+                vec![NoMetricsOrDrilldown],
+            ),
             // all other errors
             (
                 Query {

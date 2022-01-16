@@ -126,8 +126,12 @@ impl QueryBuilder {
         // if column order not provided or ignored, just add drilldown, then
         // metrics
         if extended_query.query.columns.is_empty() || !with_order {
-            self.add_drilldown_list_select(&extended_query.query.drilldown);
-            self.add_metrics(&extended_query.query.metrics, &extended_query.source_fields);
+            self.add_drilldown_list_select(&extended_query.query.drilldown, true);
+            self.add_metrics(
+                &extended_query.query.metrics,
+                &extended_query.source_fields,
+                extended_query.query.drilldown.is_empty(),
+            );
 
             return;
         }
@@ -194,17 +198,17 @@ impl QueryBuilder {
         }
     }
 
-    fn add_metrics(&mut self, metrics: &[Metric], source_fields: &Fields) {
+    fn add_metrics(&mut self, metrics: &[Metric], source_fields: &Fields, is_first_column: bool) {
         let mut metrics = metrics.iter();
 
-        // add first metric without a leading comma
-        if let Some(metric) = metrics.next() {
-            self.add_metric(metric, source_fields);
+        if is_first_column {
+            if let Some(metric) = metrics.next() {
+                self.add_metric(metric, source_fields);
+            }
         }
 
         for metric in metrics {
             self.sql.push(',');
-
             self.add_metric(metric, source_fields);
         }
     }
@@ -330,10 +334,18 @@ impl QueryBuilder {
         }
     }
 
-    fn add_drilldown_list_select(&mut self, drilldowns: &[Drilldown]) {
+    fn add_drilldown_list_select(&mut self, drilldowns: &[Drilldown], is_first_column: bool) {
+        let mut drilldowns = drilldowns.iter();
+
+        if is_first_column {
+            if let Some(drilldown) = drilldowns.next() {
+                self.add_drilldown_select(drilldown);
+            }
+        }
+
         for drilldown in drilldowns {
-            self.add_drilldown_select(drilldown);
             self.sql.push(',');
+            self.add_drilldown_select(drilldown);
         }
     }
 

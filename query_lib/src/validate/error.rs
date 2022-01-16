@@ -23,7 +23,7 @@ pub enum ValidationError {
     SchemaNotConfigured {
         schema_id: i32,
     },
-    NoMetrics,
+    NoMetricsOrDrilldown,
     MetricFieldNotFound {
         metric_name: String,
         field_name: String,
@@ -279,7 +279,9 @@ impl fmt::Display for ValidationError {
             SchemaNotConfigured { schema_id } => {
                 write!(f, "Schema '{}' not configured for query", schema_id)
             }
-            NoMetrics => write!(f, "Query must contain at least 1 metric"),
+            NoMetricsOrDrilldown => {
+                write!(f, "Query must contain at least 1 metric or 1 drilldown")
+            }
             MetricFieldNotFound {
                 metric_name,
                 field_name,
