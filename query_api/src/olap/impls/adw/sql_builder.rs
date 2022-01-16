@@ -224,7 +224,7 @@ impl QueryBuilder {
             }
 
             CountDistinct { fields } => {
-                self.add_agg_fn_name(metric, "count", true, source_fields);
+                self.add_agg_fn_name(metric, "count_big", true, source_fields);
                 if fields.len() == 1 {
                     self.add_metric_fields(fields, ',');
                 } else {
@@ -241,7 +241,7 @@ impl QueryBuilder {
             }
 
             RowCount => {
-                self.add_agg_fn_name(metric, "count", false, source_fields);
+                self.add_agg_fn_name(metric, "count_big", false, source_fields);
                 // without filters: count(*)
                 // with filters: count(case when *filters* then 1 end)
                 self.sql
