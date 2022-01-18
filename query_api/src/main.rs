@@ -2,7 +2,14 @@ use tracing::{debug, info};
 
 use common::config::CommonConfig;
 
-use query_api::{Config, Result, Service};
+use query_api::{
+    config::OlapEngineConfig,
+    olap::{
+        impls::{adw::AzureDW, ch::Clickhouse},
+        Olap,
+    },
+    Config, Result, Service,
+};
 
 #[cfg(unix)]
 use unix::*;
@@ -13,8 +20,33 @@ async fn main() -> Result<()> {
 
     common::logging::init(&config.logging)?;
 
-    let service = Service::start(config).await?;
-    info!("Service started");
+    match config.olap_engine.clone() {
+        OlapEngineConfig::AzureDW(adw_config) => {
+            let adw = AzureDW::new(
+                &adw_config.ado_connection_string,
+                adw_config.connection_pool_size,
+            )?;
+
+            info!("Starting service with Azure DW OLAP engine.");
+
+            run_service(config, adw).await
+        }
+
+        OlapEngineConfig::ClickHouse(ch_config) => {
+            let ch = Clickhouse::new(&ch_config)?;
+
+            info!("Starting service with Clickhouse OLAP engine.");
+
+            run_service(config, ch).await
+        }
+    }
+}
+
+async fn run_service<O>(config: Config, olap: O) -> Result<()>
+where
+    O: Olap + Send + Sync + 'static,
+{
+    let service = Service::start(config, olap).await?;
 
     close_signal().await?;
     debug!("Received close signal");

@@ -1,5 +1,6 @@
 pub mod config;
 pub mod error;
+pub mod olap;
 pub mod service;
 
 pub use config::Config;
@@ -8,4 +9,3 @@ pub use service::Service;
 
 mod core;
 mod http;
-mod olap;
