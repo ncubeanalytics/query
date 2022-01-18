@@ -155,6 +155,8 @@ fn convert_row_to_json_object(cols: &Vec<String>, row: Row) -> Result<JsonValue>
                 row_data[&cols[col_index]] = v.map(|v| base64::encode(v.into_owned())).into();
             }
             m @ ColumnData::Numeric(_) => {
+                // we aren't using rust_decimal because it does not support the maximum number
+                // ranges supported by clickhouse and azure dw
                 row_data[&cols[col_index]] =
                     BigDecimal::from_sql_owned(m)?.map(|v| v.to_string()).into();
             }
