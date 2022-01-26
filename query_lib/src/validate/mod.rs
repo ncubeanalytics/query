@@ -272,14 +272,14 @@ fn validate_columns(
             if exposed
                 .fields
                 // drilldown data types are the same as their fields
-                .insert(drilldown_name.clone().into_owned(), *data_type)
+                .insert(drilldown_name.to_owned(), *data_type)
                 .is_some()
             {
-                errs.push(ValidationError::duplicate_column(drilldown_name.as_ref()))
+                errs.push(ValidationError::duplicate_column(drilldown_name))
             }
         } else {
             errs.push(ValidationError::drilldown_field_not_found(
-                &drilldown_name,
+                drilldown_name,
                 &drilldown.field,
                 source_fields.kind,
             ));

@@ -40,10 +40,6 @@ features = ["stream"]
 version = "0.6.5"
 features= ["chrono", "bigdecimal"]
 
-[dependencies.tokio-util]
-version = "0.6.9"
-features = ["compat"]
-
 [dependencies.lib]
 path = "../query_lib"
 package = "query_lib"

@@ -1,10 +1,11 @@
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use tracing::error;
 
 use lib::schema::SchemaTracker;
 
-use crate::config::{Config, OlapEngine};
+use crate::config::{Config, OlapEngine, SchemaTable};
 use crate::core::Core;
 use crate::error::Result;
 use crate::http::Server;
@@ -36,7 +37,13 @@ impl Service {
             }
         };
 
-        let core = Arc::new(Core::new(schemas, azdw));
+        let schema_table: HashMap<i32, String> = config
+            .schema_table
+            .iter()
+            .map(|SchemaTable { schema_id, table }| (*schema_id, table.clone()))
+            .collect();
+
+        let core = Arc::new(Core::new(schemas, azdw, schema_table));
 
         // start http api server
         let http_server = Server::start(&config, core.clone()).await;

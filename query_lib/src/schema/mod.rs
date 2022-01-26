@@ -185,7 +185,7 @@ impl SchemaTracker {
             schema_tracker_task(
                 consumer,
                 &topic,
-                kafka_fetch_timeout_millis.into(),
+                kafka_fetch_timeout_millis,
                 cmds_rx,
                 startup_status_tx,
                 schema_service_url.as_deref(),

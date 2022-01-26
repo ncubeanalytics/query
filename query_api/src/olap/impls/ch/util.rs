@@ -176,7 +176,7 @@ impl ClickhouseQuery {
             let name = drilldown.final_name();
             let column = Some(Column::Drilldown(drilldown));
 
-            if let Some(i) = index.get(name.as_ref()) {
+            if let Some(i) = index.get(name) {
                 // insert at index if part of columns list
                 ordered[*i] = column;
             } else {
@@ -313,7 +313,6 @@ impl ClickhouseQuery {
     fn add_agg_fn_name(&mut self, metric: &Metric, agg_fn: &str) {
         self.sql.push_str(agg_fn);
 
-        // FIXME: the if() seems completely misplaced with regard to all its surroundings
         if !metric.filters.is_empty() {
             self.sql.push_str("If");
         }

@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use lib::query::{Direction, Drilldown, Filter, FilterKind, FilterValue, Metric, MetricOp, Sort};
 use lib::validate::{ExtendedQueries, ExtendedQuery, Fields};
 
-pub fn build_sql<'a>(extended_queries: &'a ExtendedQueries, table: &str) -> String {
+pub fn build_sql(extended_queries: &ExtendedQueries, table: &str) -> String {
     //     let sql = r#"
     // SELECT count(*) as "count", event_category
     // FROM eshare_audit_log
@@ -72,7 +72,7 @@ impl QueryBuilder {
 
         self.sql.push('\n');
 
-        Some(source_name.to_owned())
+        Some(source_name)
     }
 
     fn add_cte(&mut self, extended_query: &ExtendedQuery, source_name: String) -> String {
@@ -157,7 +157,7 @@ impl QueryBuilder {
             let name = drilldown.final_name();
             let column = Some(Column::Drilldown(drilldown));
 
-            if let Some(i) = index.get(name.as_ref()) {
+            if let Some(i) = index.get(name) {
                 // insert at index if part of columns list
                 ordered[*i] = column;
             } else {
@@ -588,7 +588,7 @@ impl QueryBuilder {
     fn add_from(&mut self, source_name: &str) {
         self.sql.push_str("\nFROM ");
         self.sql.push_str(source_name);
-        self.sql.push_str(" ");
+        self.sql.push(' ');
     }
 
     fn subquery_name(&mut self) -> String {

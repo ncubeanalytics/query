@@ -1,6 +1,5 @@
 //! HTTP API server logic.
 
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use bytes::Bytes;
@@ -16,7 +15,6 @@ use warp::{
 
 use lib::validate::error::ValidationError;
 
-use crate::config::SchemaTable;
 use crate::{config::Config, core::Core, error::Error, olap::Olap};
 
 const TENANT_HEADER: &str = "X-Tenant-Id";
@@ -35,13 +33,7 @@ impl Server {
         let mut headers = HeaderMap::with_capacity(1);
         headers.insert("Content-Type", "application/json".parse().unwrap());
 
-        let schema_table: HashMap<i32, String> = config
-            .schema_table
-            .iter()
-            .map(|SchemaTable { schema_id, table }| (*schema_id, table.clone()))
-            .collect();
-
-        let default_tenant_id_clone = config.service.default_tenant_id.clone();
+        let default_tenant_id_clone = config.service.default_tenant_id;
         let header_or_default = if let Some(default_tenant_id_clone) = default_tenant_id_clone {
             warp::header::optional::<i32>(TENANT_HEADER)
                 .map(move |v: Option<i32>| v.unwrap_or(default_tenant_id_clone))
@@ -51,8 +43,7 @@ impl Server {
         };
 
         let query_filter = warp::post()
-            .map(move || (core.clone(), schema_table.clone()))
-            .untuple_one()
+            .map(move || core.clone())
             .and(header_or_default)
             .and(warp::path!("query" / i32))
             // parse json in query_handler for easier error handling
@@ -84,7 +75,6 @@ impl Server {
 
     async fn query_handler<O>(
         core: Arc<Core<O>>,
-        schema_table: HashMap<i32, String>,
         tenant_id: i32,
         schema_id: i32,
         body: Bytes,
@@ -94,7 +84,7 @@ impl Server {
     {
         let query = serde_json::from_slice(&body).map_err(Error::from)?;
         Ok(core
-            .run_query(query, tenant_id, schema_id, schema_table)
+            .run_query(query, tenant_id, schema_id)
             .await
             .map(|res| res.dump())?)
     }

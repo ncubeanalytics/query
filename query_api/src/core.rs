@@ -16,14 +16,19 @@ use crate::olap::Olap;
 pub struct Core<O> {
     schemas: SchemaTracker,
     olap: O,
+    schema_table: HashMap<i32, String>,
 }
 
 impl<O> Core<O>
 where
     O: Olap,
 {
-    pub fn new(schemas: SchemaTracker, olap: O) -> Core<O> {
-        Core { schemas, olap }
+    pub fn new(schemas: SchemaTracker, olap: O, schema_table: HashMap<i32, String>) -> Core<O> {
+        Core {
+            schemas,
+            olap,
+            schema_table,
+        }
     }
 
     pub async fn run_query(
@@ -31,7 +36,6 @@ where
         query: Query,
         tenant_id: i32,
         schema_id: i32,
-        schema_table: HashMap<i32, String>,
     ) -> Result<JsonValue> {
         // get the schema
         let schema = self
@@ -45,15 +49,10 @@ where
             return Err(ValidationError::schema_not_found(schema_id).into());
         }
 
-        let table;
-        match schema_table.get(&schema_id) {
-            Some(t) => {
-                table = t;
-            }
-            None => {
-                return Err(ValidationError::schema_not_configured(schema_id).into());
-            }
-        }
+        let table = self
+            .schema_table
+            .get(&schema_id)
+            .ok_or_else(|| ValidationError::schema_not_configured(schema_id))?;
 
         // validate the query
         let extended = validate_extend(query, &schema)?;

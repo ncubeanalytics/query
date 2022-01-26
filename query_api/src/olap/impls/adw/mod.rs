@@ -6,26 +6,23 @@ use futures::stream::StreamExt;
 use json::JsonValue;
 use tracing::debug;
 
+use crate::olap::Olap;
+use lib::validate::ExtendedQueries;
 use tiberius::numeric::BigDecimal;
 use tiberius::time::chrono::{DateTime, FixedOffset, NaiveDate, NaiveDateTime, NaiveTime};
 use tiberius::FromSqlOwned;
 use tiberius::{ColumnData, Row};
-// use tokio::net::TcpStream;
-// use tokio_util::compat::{Compat, TokioAsyncWriteCompatExt};
-use crate::olap::Olap;
-use lib::validate::ExtendedQueries;
 
 mod error;
 mod sql_builder;
 
 pub use error::AzureDWError;
+use error::Result;
 
-pub type Result<T> = std::result::Result<T, error::AzureDWError>;
+const EXPECTED_NUMBER_OF_JSON_ROWS: usize = 32;
 
 pub struct AzureDW {
-    // ado_connection_string: String,
     pool: bb8::Pool<bb8_tiberius::ConnectionManager>,
-    // client: Client<Compat<TcpStream>>,
 }
 
 #[async_trait]
@@ -50,29 +47,13 @@ impl Olap for AzureDW {
 }
 
 impl AzureDW {
-    // pub async fn new_wo_pool(ado_connection_string: &str) -> AzureDW {
-    //     let config = Config::from_ado_string(ado_connection_string).unwrap();
-    //
-    //     let tcp = TcpStream::connect(config.get_addr()).await.unwrap();
-    //     tcp.set_nodelay(true).unwrap();
-    //
-    //     let client = Client::connect(config, tcp.compat_write()).await.unwrap();
-    //     AzureDW {
-    //         ado_connection_string: ado_connection_string.to_owned(),
-    //         client: Cell::new(client),
-    //     }
-    // }
-
     pub fn new(ado_connection_string: &str, pool_size: u32) -> Result<AzureDW> {
         let mgr = bb8_tiberius::ConnectionManager::build(ado_connection_string)?;
         let pool = bb8::Pool::builder()
             .max_size(pool_size)
             .build_unchecked(mgr);
 
-        Ok(AzureDW {
-            // ado_connection_string: ado_connection_string.to_owned(),
-            pool,
-        })
+        Ok(AzureDW { pool })
     }
 
     pub async fn client(&self) -> Result<PooledConnection<'_, bb8_tiberius::ConnectionManager>> {
@@ -89,11 +70,11 @@ async fn query<'a>(
     let cols: Vec<String> = query_stream
         .columns()
         .await?
-        .ok_or(error::AzureDWError::QueryOrServerError(
-            error::QueryOrServerError::OtherError(
+        .ok_or_else(|| {
+            error::AzureDWError::QueryOrServer(error::QueryOrServerError::Other(
                 "Expected tiberius query to contain column names".to_owned(),
-            ),
-        ))?
+            ))
+        })?
         .iter()
         .map(|c| c.name().to_owned())
         .collect();
@@ -102,10 +83,10 @@ async fn query<'a>(
 }
 
 async fn row_stream_to_json_array(
-    cols: &Vec<String>,
+    cols: &[String],
     mut row_stream: BoxStream<'_, tiberius::Result<Row>>,
 ) -> Result<(i32, JsonValue)> {
-    let mut rows_data = JsonValue::new_array();
+    let mut rows_data = JsonValue::Array(Vec::with_capacity(EXPECTED_NUMBER_OF_JSON_ROWS));
     let mut row_count = 0;
     while let Some(Ok(row)) = row_stream.next().await {
         row_count += 1;
@@ -116,8 +97,8 @@ async fn row_stream_to_json_array(
     Ok((row_count, rows_data))
 }
 
-fn convert_row_to_json_object(cols: &Vec<String>, row: Row) -> Result<JsonValue> {
-    let mut row_data = JsonValue::new_object();
+fn convert_row_to_json_object(cols: &[String], row: Row) -> Result<JsonValue> {
+    let mut row_data = JsonValue::Object(json::object::Object::with_capacity(cols.len()));
 
     for (col_index, val) in row.into_iter().enumerate() {
         match val {
@@ -143,7 +124,7 @@ fn convert_row_to_json_object(cols: &Vec<String>, row: Row) -> Result<JsonValue>
                 row_data[&cols[col_index]] = v.into();
             }
             ColumnData::String(v) => {
-                row_data[&cols[col_index]] = v.map(|v| v.into_owned()).into();
+                row_data[&cols[col_index]] = v.map(std::borrow::Cow::into_owned).into();
             }
             ColumnData::Guid(v) => {
                 row_data[&cols[col_index]] = v.map(|uuid| uuid.to_hyphenated().to_string()).into();
@@ -189,7 +170,6 @@ fn convert_row_to_json_object(cols: &Vec<String>, row: Row) -> Result<JsonValue>
                     .into();
             }
         };
-        // row_data[&cols[col_index]] = converted_val.into();
     }
     Ok(row_data)
 }

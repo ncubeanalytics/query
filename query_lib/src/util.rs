@@ -45,12 +45,12 @@ impl Metric {
 
 impl Drilldown {
     /// Get the drilldown's final name.
-    /// Either the user given name if given or the field name
-    pub fn final_name(&self) -> Cow<str> {
+    /// Either the user given name if given or the field name.
+    pub fn final_name(&self) -> &str {
         if let Some(name) = &self.name {
-            Cow::Borrowed(name.as_str())
+            name.as_str()
         } else {
-            Cow::Borrowed(&self.field)
+            &self.field
         }
     }
 }

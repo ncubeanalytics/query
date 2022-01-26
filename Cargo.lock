@@ -1793,7 +1793,6 @@ dependencies = [
  "serde_json",
  "tiberius",
  "tokio",
- "tokio-util",
  "tracing",
  "tracing-futures",
  "url",

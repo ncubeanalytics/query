@@ -127,7 +127,7 @@ fn process_result(main_query: &Query, mut result: JsonValue) -> Result<JsonValue
         for drilldown in main_query.drilldown.iter() {
             let name = drilldown.final_name();
 
-            totals.remove(&name);
+            totals.remove(name);
         }
 
         processed.insert(res_key::TOTALS, totals);

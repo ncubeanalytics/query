@@ -60,7 +60,7 @@ impl Server {
         let mut headers = HeaderMap::with_capacity(1);
         headers.insert("Content-Type", "application/json".parse().unwrap());
 
-        let default_tenant_id_clone = default_tenant_id.clone();
+        let default_tenant_id_clone = default_tenant_id;
         let header_or_default = if let Some(default_tenant_id_clone) = default_tenant_id_clone {
             warp::header::optional::<i32>(TENANT_HEADER)
                 .map(move |v: Option<i32>| v.unwrap_or(default_tenant_id_clone))
