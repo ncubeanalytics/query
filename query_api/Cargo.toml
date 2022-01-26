@@ -19,6 +19,7 @@ async-trait = "0.1.52"
 base64 = "0.13.0"
 bb8 = "0.7.1"
 bb8-tiberius = "0.7.0"
+rand = "0.8.4"
 
 [dependencies.rdkafka]
 version = "0.27.0"

@@ -3,7 +3,11 @@ use std::collections::HashMap;
 use lib::query::{Direction, Drilldown, Filter, FilterKind, FilterValue, Metric, MetricOp, Sort};
 use lib::validate::{ExtendedQueries, ExtendedQuery, Fields};
 
-pub fn build_sql(extended_queries: &ExtendedQueries, table: &str) -> String {
+pub fn build_sql(
+    extended_queries: &ExtendedQueries,
+    table: &str,
+    totals_column_identifier: &str,
+) -> String {
     //     let sql = r#"
     // SELECT count(*) as "count", event_category
     // FROM eshare_audit_log
@@ -11,7 +15,7 @@ pub fn build_sql(extended_queries: &ExtendedQueries, table: &str) -> String {
     // ORDER BY 2
     // "#;
     //     sql
-    QueryBuilder::build(extended_queries, table)
+    QueryBuilder::build(extended_queries, table, totals_column_identifier)
 }
 
 const DEFAULT_SQL_STRING_CAPACITY: usize = 1024;
@@ -20,18 +24,24 @@ struct QueryBuilder {
     pub sql: String,
     /// Used to give unique names to subqueries (CTEs).
     subquery_counter: u32,
+    totals_column_identifier: String,
 }
 
 impl QueryBuilder {
-    fn new() -> Self {
+    fn new(totals_column_identifier: String) -> Self {
         QueryBuilder {
             sql: String::with_capacity(DEFAULT_SQL_STRING_CAPACITY),
             subquery_counter: 1,
+            totals_column_identifier,
         }
     }
 
-    pub fn build(extended_queries: &ExtendedQueries, table: &str) -> String {
-        let mut b = Self::new();
+    pub fn build(
+        extended_queries: &ExtendedQueries,
+        table: &str,
+        totals_column_identifier: &str,
+    ) -> String {
+        let mut b = Self::new(totals_column_identifier.to_owned());
         if let Some((main_query, subqueries)) = extended_queries.queries.split_last() {
             let last_cte_name = b.add_cte_list(subqueries, table);
 
@@ -107,7 +117,7 @@ impl QueryBuilder {
         self.add_top(query.limit);
 
         // select items
-        self.add_columns(extended_query, with_column_order);
+        self.add_columns(extended_query, with_column_order, query.totals);
 
         // insert source table name
         self.add_from(&source_name);
@@ -122,15 +132,28 @@ impl QueryBuilder {
         self.add_sort_fields(&query.sort);
     }
 
-    fn add_columns(&mut self, extended_query: &ExtendedQuery, with_order: bool) {
+    fn add_columns(&mut self, extended_query: &ExtendedQuery, with_order: bool, with_totals: bool) {
+        if with_totals && !extended_query.query.drilldown.is_empty() {
+            // add a boolean GROUPING_ID(col1, col2) != 0 AS is_totals so that we can differentiate
+            // the totals row
+            self.sql.push_str("CAST(CASE WHEN GROUPING_ID(");
+            self.add_drilldown_fields(&extended_query.query.drilldown);
+            self.sql.push_str(") != 0 THEN 1 ELSE 0 END AS bit) AS ");
+            self.sql.push_str(&self.totals_column_identifier);
+        } else if extended_query.query.drilldown.is_empty() {
+            // if no drilldown, mark the only row returned as the totals row
+            self.sql.push_str("CAST(1 AS bit) AS ");
+            self.sql.push_str(&self.totals_column_identifier);
+        }
+
         // if column order not provided or ignored, just add drilldown, then
         // metrics
         if extended_query.query.columns.is_empty() || !with_order {
-            self.add_drilldown_list_select(&extended_query.query.drilldown, true);
+            self.add_drilldown_list_select(&extended_query.query.drilldown, !with_totals);
             self.add_metrics(
                 &extended_query.query.metrics,
                 &extended_query.source_fields,
-                extended_query.query.drilldown.is_empty(),
+                false,
             );
 
             return;
@@ -357,13 +380,7 @@ impl QueryBuilder {
         self.sql.push('"');
     }
 
-    fn add_drilldown_group_by(&mut self, drilldowns: &[Drilldown], with_totals: bool) {
-        if drilldowns.is_empty() {
-            return;
-        }
-
-        self.sql.push_str("\nGROUP BY ");
-
+    fn add_drilldown_fields(&mut self, drilldowns: &[Drilldown]) {
         let mut drilldowns = drilldowns.iter();
 
         // insert first one without a leading comma
@@ -375,9 +392,25 @@ impl QueryBuilder {
             self.sql.push(',');
             self.sql.push_str(&drilldown.field);
         }
+    }
+
+    fn add_drilldown_group_by(&mut self, drilldowns: &[Drilldown], with_totals: bool) {
+        if drilldowns.is_empty() {
+            return;
+        }
+
+        self.sql.push_str("\nGROUP BY ");
 
         if with_totals {
-            // FIXME
+            // add a GROUP BY ROLLUP ((col1, col2, ...))
+            // which gives back an additional row with the totals
+            self.sql.push_str("ROLLUP ((")
+        }
+
+        self.add_drilldown_fields(drilldowns);
+
+        if with_totals {
+            self.sql.push_str("))")
         }
     }
 
@@ -402,7 +435,6 @@ impl QueryBuilder {
 
         for filter in filters {
             self.sql.push_str(separator.as_str());
-
             self.add_filter(filter, source_fields)
         }
     }
@@ -587,7 +619,7 @@ impl QueryBuilder {
 
     fn add_from(&mut self, source_name: &str) {
         self.sql.push_str("\nFROM ");
-        self.sql.push_str(source_name);
+        self.sql.push_str(source_name); //XXX: quote it?
         self.sql.push(' ');
     }
 
