@@ -1,21 +1,21 @@
 //! HTTP API server logic.
 
+use std::sync::Arc;
+
 use bytes::Bytes;
 use serde::Serialize;
 use serde_json::Error as SerdeJsonError;
 use tokio::{sync::oneshot, task, task::JoinHandle};
-use tracing::{error, info};
+use tracing::{debug, error, info};
 use warp::{
-    http::StatusCode,
+    http::{HeaderMap, StatusCode},
     reply::{self, Json, WithStatus},
     Filter, Rejection,
 };
 
 use lib::validate::error::ValidationError;
 
-use crate::config::Config;
-use crate::core::Core;
-use crate::error::Error;
+use crate::{config::Config, core::Core, error::Error, olap::Olap};
 
 const TENANT_HEADER: &str = "X-Tenant-Id";
 
@@ -26,25 +26,44 @@ pub struct Server {
 }
 
 impl Server {
-    pub async fn start(config: &Config, core: Core) -> Server {
+    pub async fn start<O>(config: &Config, core: Arc<Core<O>>) -> Server
+    where
+        O: Olap + Send + Sync + 'static,
+    {
+        let mut headers = HeaderMap::with_capacity(1);
+        headers.insert("Content-Type", "application/json".parse().unwrap());
+
+        let default_tenant_id_clone = config.service.default_tenant_id;
+        let header_or_default = if let Some(default_tenant_id_clone) = default_tenant_id_clone {
+            warp::header::optional::<i32>(TENANT_HEADER)
+                .map(move |v: Option<i32>| v.unwrap_or(default_tenant_id_clone))
+                .boxed()
+        } else {
+            warp::header::<i32>(TENANT_HEADER).boxed()
+        };
+
         let query_filter = warp::post()
             .map(move || core.clone())
-            // TODO: adapt tenant id extraction after authentication is implemented
-            .and(warp::header::optional::<i32>(TENANT_HEADER))
+            .and(header_or_default)
             .and(warp::path!("query" / i32))
             // parse json in query_handler for easier error handling
             .and(warp::body::bytes())
             .and_then(Server::query_handler)
-            .recover(handle_error);
+            .recover(handle_error)
+            .with(warp::reply::with::headers(headers));
 
         let (close_server, close_receiver) = oneshot::channel();
 
-        let (_, server) =
-            warp::serve(query_filter).bind_with_graceful_shutdown(config.http.address, async {
+        debug!(address = %config.service.http_address, "Starting HTTP server");
+
+        let (_, server) = warp::serve(query_filter).bind_with_graceful_shutdown(
+            config.service.http_address,
+            async {
                 if let Err(e) = close_receiver.await {
                     error!("Error receiving HTTP server close signal: {}", e);
                 }
-            });
+            },
+        );
 
         info!("Started HTTP server");
 
@@ -54,16 +73,18 @@ impl Server {
         }
     }
 
-    async fn query_handler(
-        core: Core,
-        tenant_id: Option<i32>,
+    async fn query_handler<O>(
+        core: Arc<Core<O>>,
+        tenant_id: i32,
         schema_id: i32,
         body: Bytes,
-    ) -> Result<impl warp::Reply, Rejection> {
+    ) -> Result<impl warp::Reply, Rejection>
+    where
+        O: Olap,
+    {
         let query = serde_json::from_slice(&body).map_err(Error::from)?;
-
         Ok(core
-            .run_query(query, tenant_id.unwrap_or(1), schema_id)
+            .run_query(query, tenant_id, schema_id)
             .await
             .map(|res| res.dump())?)
     }
@@ -181,7 +202,8 @@ async fn handle_error(err: Rejection) -> Result<WithStatus<Json>, Rejection> {
                 StatusCode::BAD_REQUEST,
                 reply::json(&ApiErrors::validation_list(errs)),
             ),
-            Error::Validation(err @ SchemaNotFound { .. }) => (
+            Error::Validation(err @ SchemaNotFound { .. })
+            | Error::Validation(err @ SchemaNotConfigured { .. }) => (
                 StatusCode::NOT_FOUND,
                 reply::json(&ApiErrors::validation(err)),
             ),
@@ -201,6 +223,7 @@ async fn handle_error(err: Rejection) -> Result<WithStatus<Json>, Rejection> {
             | Error::ClickhouseHttp { .. }
             | Error::Reqwest(_)
             | Error::BadClickhouseHttpQuery { .. }
+            | Error::AzureDWError(_)
             | Error::NoExtendedMainQuery => {
                 error!(%err, "Encountered internal error");
 

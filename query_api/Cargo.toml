@@ -6,16 +6,23 @@ edition = "2018"
 
 [dependencies]
 serde_json = "1.0.64"
-rdkafka = "0.26.0"
 tracing = "0.1.26"
 tracing-futures = "0.2.5"
-futures = "0.3.15"
+futures = "0.3.19"
 url = "2.2.2"
 warp = "0.3.1"
 async-stream = "0.3.2"
 json = "0.12.4"
 chrono = "0.4.19"
 bytes = "1.0.1"
+async-trait = "0.1.52"
+base64 = "0.13.0"
+bb8 = "0.7.1"
+bb8-tiberius = "0.7.0"
+
+[dependencies.rdkafka]
+version = "0.27.0"
+features = ["ssl"]
 
 [dependencies.serde]
 version = "1.0.126"
@@ -28,6 +35,10 @@ features = ["rt", "rt-multi-thread", "sync", "macros", "signal"]
 [dependencies.reqwest]
 version = "0.11.6"
 features = ["stream"]
+
+[dependencies.tiberius]
+version = "0.6.5"
+features= ["chrono", "bigdecimal"]
 
 [dependencies.lib]
 path = "../query_lib"

@@ -1,15 +1,15 @@
 [logging]
 fmt_json = false
 
-[kafka.librdkafka_config]
+[schema_tracker]
+topic = "schemas"
+disabled = false
+
+[schema_tracker.kafka.librdkafka_config]
 # accepts any librdkafka configuration value
 "bootstrap.servers" = "localhost:9093"
 "group.id" = "some-group"
 "auto.offset.reset" = "earliest"
-
-[schemas]
-topic = "schemas"
-disabled = false
 
 [http]
 address = "127.0.0.1:8999"

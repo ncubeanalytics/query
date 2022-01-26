@@ -2,18 +2,46 @@ use std::net::{SocketAddr, ToSocketAddrs};
 
 use serde::Deserialize;
 
-use lib::config::{KafkaConfig, SchemasKafkaConfig};
+use lib::config::SchemaTrackerConfig;
 
 use common::{config::CommonConfig, logging::LoggingConfig};
 
+#[derive(Debug, Deserialize)]
+pub struct AzureDWConfig {
+    pub ado_connection_string: String,
+    pub connection_pool_size: u32,
+}
+
+#[derive(Debug, Deserialize)]
+pub enum OlapEngine {
+    #[serde(rename = "azure_dw")]
+    AzureDW(AzureDWConfig),
+    #[serde(rename = "clickhouse")]
+    ClickHouse(ClickhouseConfig),
+}
+
+impl Default for OlapEngine {
+    fn default() -> Self {
+        Self::AzureDW(AzureDWConfig {
+            ado_connection_string: "".to_owned(),
+            connection_pool_size: 10,
+        })
+    }
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SchemaTable {
+    pub schema_id: i32,
+    pub table: String,
+}
+
 #[derive(Debug, Default, Deserialize)]
-#[serde(default)]
 pub struct Config {
     pub logging: LoggingConfig,
-    pub kafka: KafkaConfig,
-    pub schemas: SchemasKafkaConfig,
-    pub clickhouse: ClickhouseConfig,
-    pub http: HTTPConfig,
+    pub schema_tracker: SchemaTrackerConfig,
+    pub service: ServiceConfig,
+    pub olap_engine: OlapEngine,
+    pub schema_table: Vec<SchemaTable>,
 }
 
 impl CommonConfig for Config {
@@ -30,15 +58,9 @@ pub struct ClickhouseConfig {
     pub password: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(default)]
-pub struct HTTPConfig {
-    pub address: SocketAddr,
-}
-
 impl Default for ClickhouseConfig {
-    fn default() -> ClickhouseConfig {
-        ClickhouseConfig {
+    fn default() -> Self {
+        Self {
             host: "localhost".to_string(),
             port: 18123,
             database: "default".to_string(),
@@ -48,10 +70,18 @@ impl Default for ClickhouseConfig {
     }
 }
 
-impl Default for HTTPConfig {
-    fn default() -> HTTPConfig {
-        HTTPConfig {
-            address: "localhost:9000".to_socket_addrs().unwrap().next().unwrap(),
+#[derive(Debug, Deserialize)]
+#[serde(default)]
+pub struct ServiceConfig {
+    pub http_address: SocketAddr,
+    pub default_tenant_id: Option<i32>,
+}
+
+impl Default for ServiceConfig {
+    fn default() -> Self {
+        Self {
+            http_address: "localhost:9000".to_socket_addrs().unwrap().next().unwrap(),
+            default_tenant_id: None,
         }
     }
 }

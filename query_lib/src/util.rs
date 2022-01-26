@@ -44,24 +44,13 @@ impl Metric {
 }
 
 impl Drilldown {
-    /// Default name starts with `drilldown_` followed by the drilldown's field
-    /// name.
-    fn default_name(&self) -> String {
-        let mut name = String::with_capacity(DEF_NAME_CAP);
-
-        name.push_str("drilldown_");
-        name.push_str(&self.field);
-
-        name
-    }
-
     /// Get the drilldown's final name.
-    /// Either the user given name if given or the default one.
-    pub fn final_name(&self) -> Cow<str> {
+    /// Either the user given name if given or the field name.
+    pub fn final_name(&self) -> &str {
         if let Some(name) = &self.name {
-            Cow::Borrowed(name.as_str())
+            name.as_str()
         } else {
-            Cow::Owned(self.default_name())
+            &self.field
         }
     }
 }
@@ -334,7 +323,7 @@ pub mod test {
                     name: None,
                     field: "test_field_name".to_string(),
                 },
-                "drilldown_test_field_name",
+                "test_field_name",
             ),
         ];
 

@@ -84,8 +84,6 @@ impl ExtendedQuery {
 #[derive(Debug)]
 pub struct ExtendedQueries {
     pub queries: Vec<ExtendedQuery>,
-    /// ID of the schema that this query runs on.
-    pub schema_id: i32,
 }
 
 /// A list of field names and their data types available for a query to use.
@@ -154,7 +152,6 @@ pub fn validate_extend(
     let mut extended_queries = ExtendedQueries {
         // +1 for main query
         queries: Vec::with_capacity(subqueries.len() + 1),
-        schema_id: schema.id,
     };
 
     // innermost subquery is validated against schema
@@ -248,7 +245,17 @@ fn validate_columns(
     // * all names in `query.columns` must be defined as metrics or drilldown
     // * `query.columns` must have no duplicates
 
-    let (mut exposed, mut errs) = validate_metrics(query, source_fields);
+    let mut exposed = SourceFields {
+        fields: HashMap::with_capacity(query.metrics.len() + query.drilldown.len()),
+        kind: SourceKind::Subquery,
+    };
+
+    // must have at least 1 metric or drilldown
+    if query.metrics.is_empty() && query.drilldown.is_empty() {
+        return (exposed, vec![ValidationError::NoMetricsOrDrilldown]);
+    }
+
+    let mut errs = validate_metrics(query, source_fields, &mut exposed);
 
     // because drilldown validation is simple and it's easier to add exposed
     // drilldown fields directly, we validate drilldown here instead of a
@@ -265,14 +272,14 @@ fn validate_columns(
             if exposed
                 .fields
                 // drilldown data types are the same as their fields
-                .insert(drilldown_name.clone().into_owned(), *data_type)
+                .insert(drilldown_name.to_owned(), *data_type)
                 .is_some()
             {
-                errs.push(ValidationError::duplicate_column(drilldown_name.as_ref()))
+                errs.push(ValidationError::duplicate_column(drilldown_name))
             }
         } else {
             errs.push(ValidationError::drilldown_field_not_found(
-                &drilldown_name,
+                drilldown_name,
                 &drilldown.field,
                 source_fields.kind,
             ));
@@ -305,7 +312,8 @@ fn validate_columns(
 fn validate_metrics(
     query: &Query,
     source_fields: &SourceFields,
-) -> (SourceFields, Vec<ValidationError>) {
+    exposed: &mut SourceFields,
+) -> Vec<ValidationError> {
     // rules:
     // * query must have at least 1 metric
     // * all metric fields must exist in source (source_fields)
@@ -313,17 +321,6 @@ fn validate_metrics(
     // * metrics with field lists (sum, count distinct) must have at least 1 field
     // * quantile fraction must be between 0 and 1
     // * filters must be valid, just like the query filters
-
-    // preallocate for drilldown fields as well
-    let mut exposed = SourceFields {
-        fields: HashMap::with_capacity(query.metrics.len() + query.drilldown.len()),
-        kind: SourceKind::Subquery,
-    };
-
-    // must have at least 1 metric
-    if query.metrics.is_empty() {
-        return (exposed, vec![ValidationError::NoMetrics]);
-    }
 
     let mut errs = Vec::with_capacity(DEF_ERR_CAP);
 
@@ -437,7 +434,7 @@ fn validate_metrics(
         }
     }
 
-    (exposed, errs)
+    errs
 }
 
 /// Validate a number metric field.
@@ -693,7 +690,11 @@ mod test {
                 vec![SubqueryTotals],
             ),
             // no metrics
-            (Query::with_metrics(vec![]), schema_1(), vec![NoMetrics]),
+            (
+                Query::with_metrics(vec![]),
+                schema_1(),
+                vec![NoMetricsOrDrilldown],
+            ),
             // all other errors
             (
                 Query {

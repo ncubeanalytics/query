@@ -2,6 +2,7 @@
 
 use std::convert::TryFrom;
 
+use async_trait::async_trait;
 use json::JsonValue;
 use reqwest::{
     header::{HeaderMap, HeaderValue},
@@ -13,8 +14,8 @@ use url::Url;
 use lib::query::Query;
 use lib::validate::ExtendedQueries;
 
-use crate::config::Config;
 use crate::error::{Error, Result};
+use crate::{config::ClickhouseConfig, olap::Olap};
 
 mod util;
 
@@ -33,38 +34,10 @@ pub struct Clickhouse {
     url: Url,
 }
 
-impl Clickhouse {
-    pub fn new(config: &Config) -> Result<Clickhouse> {
-        // url will be built manually. using parse just to create it
-        let mut url = Url::parse("http://a").expect("impossible");
-
-        url.set_host(Some(&config.clickhouse.host))
-            .map_err(|_| Error::ch_http("could not set url host"))?;
-
-        url.set_port(Some(config.clickhouse.port))
-            .map_err(|_| Error::ch_http("could not set url port"))?;
-
-        if let Some(u) = &config.clickhouse.user {
-            url.set_username(u)
-                .map_err(|_| Error::ch_http("could not set url user"))?;
-        }
-
-        url.set_password(config.clickhouse.password.as_deref())
-            .map_err(|_| Error::ch_http("could not set url password"))?;
-
-        // put the configured database in the headers
-        let mut headers = HeaderMap::with_capacity(1);
-        let db_header_value = HeaderValue::try_from(&config.clickhouse.database)
-            .map_err(|_| Error::ch_http("could not set database header"))?;
-        headers.insert("X-ClickHouse-Database", db_header_value);
-
-        let http = HTTPClient::builder().default_headers(headers).build()?;
-
-        Ok(Clickhouse { http, url })
-    }
-
-    pub async fn run(&self, extended_queries: &ExtendedQueries) -> Result<JsonValue> {
-        let ch_query = ClickhouseQuery::build(extended_queries);
+#[async_trait]
+impl Olap for Clickhouse {
+    async fn run(&self, extended_queries: &ExtendedQueries, table: &str) -> Result<JsonValue> {
+        let ch_query = ClickhouseQuery::build(extended_queries, table);
 
         let result = self.send_query(ch_query).await?;
 
@@ -77,6 +50,37 @@ impl Clickhouse {
                 .query,
             result,
         )
+    }
+}
+
+impl Clickhouse {
+    pub fn new(config: &ClickhouseConfig) -> Result<Clickhouse> {
+        // url will be built manually. using parse just to create it
+        let mut url = Url::parse("http://a").expect("impossible");
+
+        url.set_host(Some(&config.host))
+            .map_err(|_| Error::ch_http("could not set url host"))?;
+
+        url.set_port(Some(config.port))
+            .map_err(|_| Error::ch_http("could not set url port"))?;
+
+        if let Some(u) = &config.user {
+            url.set_username(u)
+                .map_err(|_| Error::ch_http("could not set url user"))?;
+        }
+
+        url.set_password(config.password.as_deref())
+            .map_err(|_| Error::ch_http("could not set url password"))?;
+
+        // put the configured database in the headers
+        let mut headers = HeaderMap::with_capacity(1);
+        let db_header_value = HeaderValue::try_from(&config.database)
+            .map_err(|_| Error::ch_http("could not set database header"))?;
+        headers.insert("X-ClickHouse-Database", db_header_value);
+
+        let http = HTTPClient::builder().default_headers(headers).build()?;
+
+        Ok(Clickhouse { http, url })
     }
 
     async fn send_query(&self, query: ClickhouseQuery) -> Result<JsonValue> {
@@ -123,7 +127,7 @@ fn process_result(main_query: &Query, mut result: JsonValue) -> Result<JsonValue
         for drilldown in main_query.drilldown.iter() {
             let name = drilldown.final_name();
 
-            totals.remove(&name);
+            totals.remove(name);
         }
 
         processed.insert(res_key::TOTALS, totals);

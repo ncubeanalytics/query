@@ -19,12 +19,12 @@ pub struct Service {
 impl Service {
     pub async fn start(config: &Config) -> Result<Service> {
         // start schema tracker
-        let schemas = if config.schemas.disabled {
+        let schemas = if config.schema_tracker.disabled {
             info!("Schema tracker is disabled");
             None
         } else {
             Some(Arc::new(
-                SchemaTracker::start(&config.kafka, &config.schemas).await?,
+                SchemaTracker::start(&config.schema_tracker).await?,
             ))
         };
 
@@ -34,7 +34,7 @@ impl Service {
         let core = Core::new(storage, schemas.clone());
 
         // start http api server
-        let http_server = Server::start(&config.http, &config.subscriptions, core.clone()).await;
+        let http_server = Server::start(&config.service, core.clone()).await;
 
         Ok(Service {
             core,

@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize, Serializer};
 pub struct Query {
     #[serde(default)]
     pub metrics: Vec<Metric>,
-    #[serde(default)]
+    #[serde(default, rename = "fields")]
     pub drilldown: Vec<Drilldown>,
     #[serde(default)]
     pub filters: Vec<Filter>,
@@ -18,7 +18,7 @@ pub struct Query {
     pub source: Option<Box<Query>>,
     #[serde(default)]
     pub sort: Vec<Sort>,
-    #[serde(default)]
+    #[serde(default, rename = "field_order")]
     pub columns: Vec<String>,
     #[serde(default)]
     pub limit: Option<u32>,
@@ -281,10 +281,30 @@ impl From<bool> for FilterValue {
 }
 
 #[derive(Debug, Deserialize, Serialize)]
+#[serde(untagged)]
+enum QueryRequestField {
+    String(String),
+    Object { field: String, name: Option<String> },
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(from = "QueryRequestField")]
 #[cfg_attr(test, derive(PartialEq))]
 pub struct Drilldown {
-    pub name: Option<String>,
     pub field: String,
+    pub name: Option<String>,
+}
+
+impl From<QueryRequestField> for Drilldown {
+    fn from(f: QueryRequestField) -> Self {
+        match f {
+            QueryRequestField::String(s) => Self {
+                name: None,
+                field: s,
+            },
+            QueryRequestField::Object { field, name } => Self { field, name },
+        }
+    }
 }
 
 #[cfg(test)]

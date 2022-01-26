@@ -22,12 +22,13 @@ use tokio::{
 };
 use tracing::{debug, error, error_span, info, trace, warn};
 
-use crate::config::{KafkaConfig, SchemasKafkaConfig};
+use crate::config::SchemaTrackerConfig;
 
 pub mod error;
 
 use error::{Error, Result};
 
+const KAFKA_UNMANAGED_GROUP: &str = "_unmanaged_group";
 const CHAN_CAP: usize = 512;
 
 /// Schema data, in the format sent by schema_push.
@@ -144,19 +145,20 @@ pub struct SchemaTracker {
 }
 
 impl SchemaTracker {
-    pub async fn start(
-        kafka: &KafkaConfig,
-        schema_config: &SchemasKafkaConfig,
-    ) -> Result<SchemaTracker> {
+    pub async fn start(schema_config: &SchemaTrackerConfig) -> Result<SchemaTracker> {
         // create kafka schema definition consumer
         let mut consumer_config = ClientConfig::new();
 
-        for (key, value) in &kafka.librdkafka_config {
+        for (key, value) in &schema_config.kafka.librdkafka_config {
             consumer_config.set(key, value);
         }
 
         // XXX: could allow overriding this with a warning
         consumer_config.set("enable.auto.commit", "false");
+        // group.id is mandatory even though it is completely unused if no subscribe() or commit()
+        // is called
+        // https://github.com/edenhill/librdkafka/issues/593
+        consumer_config.set("group.id", KAFKA_UNMANAGED_GROUP);
 
         let consumer = consumer_config.create()?;
 
@@ -164,11 +166,11 @@ impl SchemaTracker {
         let (startup_status_tx, startup_status_rx) = oneshot::channel();
 
         debug!(
-            kafka = %kafka
+            kafka = %schema_config.kafka
                 .librdkafka_config
                 .get("bootstrap.servers")
                 .unwrap_or(&"<no bootstrap.servers specified>".to_owned()),
-            group_id = %kafka
+            group_id = %schema_config.kafka
                 .librdkafka_config
                 .get("group.id")
                 .unwrap_or(&"<no group.id specified>".to_owned()),
@@ -176,14 +178,14 @@ impl SchemaTracker {
         );
 
         // start task
-        let kafka_fetch_timeout_millis = kafka.fetch_timeout_millis;
-        let schema_service_url = schema_config.service_url.clone();
+        let kafka_fetch_timeout_millis = schema_config.kafka.fetch_timeout_millis;
+        let schema_service_url = schema_config.schema_service_url.clone();
         let topic = schema_config.topic.clone();
         let handle = task::spawn(async move {
             schema_tracker_task(
                 consumer,
                 &topic,
-                kafka_fetch_timeout_millis.into(),
+                kafka_fetch_timeout_millis,
                 cmds_rx,
                 startup_status_tx,
                 schema_service_url.as_deref(),
@@ -287,7 +289,7 @@ async fn schema_tracker_task(
     fetch_timeout: Option<Duration>,
     mut cmds_rx: mpsc::Receiver<TaskCmd>,
     startup_status_tx: oneshot::Sender<Result<()>>,
-    schema_service_to_bootstrap_from: Option<&str>,
+    schema_service_url_to_bootstrap_from: Option<&str>,
 ) {
     let log_span = error_span!("schema_tracker_task");
     let _span_guard = log_span.enter();
@@ -297,9 +299,9 @@ async fn schema_tracker_task(
     // HashMap that will hold all schema definitions.
     let mut schemas = HashMap::new();
 
-    if let Some(schema_service) = schema_service_to_bootstrap_from {
-        debug!(schema_service=%schema_service, "Loading initial schema definitions from schema service");
-        match query_schemas(schema_service).await {
+    if let Some(schema_service_url) = schema_service_url_to_bootstrap_from {
+        debug!(schema_service_url=%schema_service_url, "Loading initial schema definitions from schema service");
+        match query_schemas(schema_service_url).await {
             Ok(result) => {
                 debug!(
                     "Retrieved {} schemas from schema service",
