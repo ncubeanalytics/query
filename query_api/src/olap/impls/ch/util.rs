@@ -255,17 +255,18 @@ impl ClickhouseQuery {
                 );
             }
 
-            CountDistinct { fields } => {
+            Count {
+                approximate: _, // XXX: implement
+                distinct_on,
+            } => {
                 self.add_agg_fn_name(metric, "count");
-                self.sql.push_str("distinct ");
-                self.add_metric_fields(fields, ',');
-            }
-
-            RowCount => {
-                // NOTE: Clickhouse `count()` is the same as `count(*)`.
-                self.add_agg_fn_name(metric, "count");
-
-                has_args = false;
+                if distinct_on.is_empty() {
+                    // no need to add '*', clickhouse count() is the same as count(*)
+                    has_args = false;
+                } else {
+                    self.sql.push_str("distinct ");
+                    self.add_metric_fields(distinct_on, ',');
+                }
             }
 
             Quantile { field, fraction } => {
@@ -953,9 +954,10 @@ mod test {
                 ]),
             ),
             (
-                Query::with_metric_ops(vec![MetricOp::CountDistinct {
-                    fields: vec!["cd1".to_string(), "cd2".to_string()],
-                }]),
+                Query::with_metric_ops(vec![MetricOp::distinct_count(vec![
+                    "cd1".to_string(),
+                    "cd2".to_string(),
+                ])]),
                 Schema::with_fields(&[("cd1", DataType::Text), ("cd2", DataType::Text)]),
                 concat!(
                     "SELECT count(distinct {field_cd1:Identifier},{field_cd2:Identifier})",
@@ -970,10 +972,10 @@ mod test {
                 ]),
             ),
             (
-                Query::with_metric_ops(vec![MetricOp::RowCount]),
+                Query::with_metric_ops(vec![MetricOp::row_count()]),
                 schema_1(),
                 concat!(
-                    "SELECT count() AS \"metric_row_count\"\n",
+                    "SELECT count() AS \"metric_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "FORMAT JSON"
                 ),
@@ -1012,10 +1014,8 @@ mod test {
                     MetricOp::Avg {
                         field: "avg".to_string(),
                     },
-                    MetricOp::CountDistinct {
-                        fields: vec!["cd1".to_string(), "cd2".to_string()],
-                    },
-                    MetricOp::RowCount,
+                    MetricOp::distinct_count(vec!["cd1".to_string(), "cd2".to_string()]),
+                    MetricOp::row_count(),
                     MetricOp::Quantile {
                         field: "quantile".to_string(),
                         fraction: 0.1234,
@@ -1036,7 +1036,7 @@ mod test {
                     "avg({field_avg:Identifier}) AS \"metric_avg_avg\",",
                     "count(distinct {field_cd1:Identifier},",
                     "{field_cd2:Identifier}) AS \"metric_count_distinct_cd1_cd2\",",
-                    "count() AS \"metric_row_count\",",
+                    "count() AS \"metric_count\",",
                     "quantile(0.1234)({field_quantile:Identifier}) AS ",
                     "\"metric_quantile_quantile\"\n",
                     "FROM {source_table_1:Identifier}\n",
@@ -1106,7 +1106,7 @@ mod test {
             (
                 Query::with_metrics(vec![Metric {
                     name: None,
-                    op: MetricOp::RowCount,
+                    op: MetricOp::row_count(),
                     filters: vec![
                         Filter {
                             field: Some("filter_field".to_string()),
@@ -1129,7 +1129,7 @@ mod test {
                     "{filter_0_filter_filter_field_lt_value:Double} AND ",
                     "{field_time_field:Identifier}=",
                     "parseDateTimeBestEffort({filter_1_filter_time_field_equal_value:Text}))",
-                    " AS \"metric_row_count\"\n",
+                    " AS \"metric_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "FORMAT JSON"
                 ),
@@ -1172,10 +1172,10 @@ mod test {
         let table_name = "table_1";
         let cases = vec![
             (
-                Query::with_metric_ops(vec![MetricOp::RowCount]),
+                Query::with_metric_ops(vec![MetricOp::row_count()]),
                 schema_1(),
                 concat!(
-                    "SELECT count() AS \"metric_row_count\"\n",
+                    "SELECT count() AS \"metric_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "FORMAT JSON"
                 ),
@@ -1185,13 +1185,13 @@ mod test {
             ),
             (
                 Query::with_drilldown(
-                    vec![MetricOp::RowCount],
+                    vec![MetricOp::row_count()],
                     vec![Drilldown::with_field("test_drilldown")],
                 ),
                 Schema::with_fields(&[("test_drilldown", DataType::Text)]),
                 concat!(
                     "SELECT {field_test_drilldown:Identifier} AS \"test_drilldown\"",
-                    ",count() AS \"metric_row_count\"\n",
+                    ",count() AS \"metric_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "GROUP BY {field_test_drilldown:Identifier}\n",
                     "FORMAT JSON"
@@ -1206,13 +1206,13 @@ mod test {
             ),
             (
                 Query::with_totals(
-                    vec![MetricOp::RowCount],
+                    vec![MetricOp::row_count()],
                     vec![Drilldown::with_field("test_drilldown")],
                 ),
                 Schema::with_fields(&[("test_drilldown", DataType::Text)]),
                 concat!(
                     "SELECT {field_test_drilldown:Identifier} AS \"test_drilldown\"",
-                    ",count() AS \"metric_row_count\"\n",
+                    ",count() AS \"metric_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "GROUP BY {field_test_drilldown:Identifier} WITH TOTALS\n",
                     "FORMAT JSON"
@@ -1332,7 +1332,7 @@ mod test {
         let cases = vec![
             (
                 Query::with_filters(
-                    vec![MetricOp::RowCount],
+                    vec![MetricOp::row_count()],
                     vec![Filter {
                         field: Some("test".to_string()),
                         kind: FilterKind::Equal(1.into()),
@@ -1341,7 +1341,7 @@ mod test {
                 ),
                 Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
-                    "SELECT count() AS \"metric_row_count\"\n",
+                    "SELECT count() AS \"metric_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE {field_test:Identifier}={filter_0_filter_test_equal_value:Double}\n",
                     "FORMAT JSON"
@@ -1360,7 +1360,7 @@ mod test {
             ),
             (
                 Query::with_filters(
-                    vec![MetricOp::RowCount],
+                    vec![MetricOp::row_count()],
                     vec![Filter {
                         field: Some("test".to_string()),
                         kind: FilterKind::Equal(1.into()),
@@ -1369,7 +1369,7 @@ mod test {
                 ),
                 Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
-                    "SELECT count() AS \"metric_row_count\"\n",
+                    "SELECT count() AS \"metric_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "{field_test:Identifier}!={filter_0_filter_test_not_equal_value:Double}\n",
@@ -1389,7 +1389,7 @@ mod test {
             ),
             (
                 Query::with_filters(
-                    vec![MetricOp::RowCount],
+                    vec![MetricOp::row_count()],
                     vec![Filter {
                         field: Some("test".to_string()),
                         kind: FilterKind::Equal(FilterValue::Null),
@@ -1398,7 +1398,7 @@ mod test {
                 ),
                 Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
-                    "SELECT count() AS \"metric_row_count\"\n",
+                    "SELECT count() AS \"metric_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE {field_test:Identifier} IS NULL\n",
                     "FORMAT JSON"
@@ -1413,7 +1413,7 @@ mod test {
             ),
             (
                 Query::with_filters(
-                    vec![MetricOp::RowCount],
+                    vec![MetricOp::row_count()],
                     vec![Filter {
                         field: Some("test".to_string()),
                         kind: FilterKind::Equal(FilterValue::Null),
@@ -1422,7 +1422,7 @@ mod test {
                 ),
                 Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
-                    "SELECT count() AS \"metric_row_count\"\n",
+                    "SELECT count() AS \"metric_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE {field_test:Identifier} IS NOT NULL\n",
                     "FORMAT JSON"
@@ -1437,7 +1437,7 @@ mod test {
             ),
             (
                 Query::with_filters(
-                    vec![MetricOp::RowCount],
+                    vec![MetricOp::row_count()],
                     vec![Filter {
                         field: Some("test".to_string()),
                         kind: FilterKind::In(vec![1.into(), 2.into(), 3.into()]),
@@ -1446,7 +1446,7 @@ mod test {
                 ),
                 Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
-                    "SELECT count() AS \"metric_row_count\"\n",
+                    "SELECT count() AS \"metric_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "{field_test:Identifier} IN[",
@@ -1478,7 +1478,7 @@ mod test {
             ),
             (
                 Query::with_filters(
-                    vec![MetricOp::RowCount],
+                    vec![MetricOp::row_count()],
                     vec![Filter {
                         field: Some("test".to_string()),
                         kind: FilterKind::In(vec![1.into(), 2.into(), 3.into()]),
@@ -1487,7 +1487,7 @@ mod test {
                 ),
                 Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
-                    "SELECT count() AS \"metric_row_count\"\n",
+                    "SELECT count() AS \"metric_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "{field_test:Identifier} NOT IN[",
@@ -1519,7 +1519,7 @@ mod test {
             ),
             (
                 Query::with_filters(
-                    vec![MetricOp::RowCount],
+                    vec![MetricOp::row_count()],
                     vec![Filter {
                         field: Some("test".to_string()),
                         kind: FilterKind::Lt(10.into()),
@@ -1528,7 +1528,7 @@ mod test {
                 ),
                 Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
-                    "SELECT count() AS \"metric_row_count\"\n",
+                    "SELECT count() AS \"metric_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "{field_test:Identifier}<{filter_0_filter_test_lt_value:Double}\n",
@@ -1548,7 +1548,7 @@ mod test {
             ),
             (
                 Query::with_filters(
-                    vec![MetricOp::RowCount],
+                    vec![MetricOp::row_count()],
                     vec![Filter {
                         field: Some("test".to_string()),
                         kind: FilterKind::Lt(20.into()),
@@ -1557,7 +1557,7 @@ mod test {
                 ),
                 Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
-                    "SELECT count() AS \"metric_row_count\"\n",
+                    "SELECT count() AS \"metric_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "NOT {field_test:Identifier}<{filter_0_filter_test_not_lt_value:Double}\n",
@@ -1577,7 +1577,7 @@ mod test {
             ),
             (
                 Query::with_filters(
-                    vec![MetricOp::RowCount],
+                    vec![MetricOp::row_count()],
                     vec![Filter {
                         field: Some("test".to_string()),
                         kind: FilterKind::Lte(10.into()),
@@ -1586,7 +1586,7 @@ mod test {
                 ),
                 Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
-                    "SELECT count() AS \"metric_row_count\"\n",
+                    "SELECT count() AS \"metric_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "{field_test:Identifier}<={filter_0_filter_test_lte_value:Double}\n",
@@ -1606,7 +1606,7 @@ mod test {
             ),
             (
                 Query::with_filters(
-                    vec![MetricOp::RowCount],
+                    vec![MetricOp::row_count()],
                     vec![Filter {
                         field: Some("test".to_string()),
                         kind: FilterKind::Lte(20.into()),
@@ -1615,7 +1615,7 @@ mod test {
                 ),
                 Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
-                    "SELECT count() AS \"metric_row_count\"\n",
+                    "SELECT count() AS \"metric_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "NOT {field_test:Identifier}<={filter_0_filter_test_not_lte_value:Double}\n",
@@ -1635,7 +1635,7 @@ mod test {
             ),
             (
                 Query::with_filters(
-                    vec![MetricOp::RowCount],
+                    vec![MetricOp::row_count()],
                     vec![Filter {
                         field: Some("test".to_string()),
                         kind: FilterKind::Gt(100.into()),
@@ -1644,7 +1644,7 @@ mod test {
                 ),
                 Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
-                    "SELECT count() AS \"metric_row_count\"\n",
+                    "SELECT count() AS \"metric_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "{field_test:Identifier}>{filter_0_filter_test_gt_value:Double}\n",
@@ -1664,7 +1664,7 @@ mod test {
             ),
             (
                 Query::with_filters(
-                    vec![MetricOp::RowCount],
+                    vec![MetricOp::row_count()],
                     vec![Filter {
                         field: Some("test".to_string()),
                         kind: FilterKind::Gt(200.into()),
@@ -1673,7 +1673,7 @@ mod test {
                 ),
                 Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
-                    "SELECT count() AS \"metric_row_count\"\n",
+                    "SELECT count() AS \"metric_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "NOT {field_test:Identifier}>{filter_0_filter_test_not_gt_value:Double}\n",
@@ -1693,7 +1693,7 @@ mod test {
             ),
             (
                 Query::with_filters(
-                    vec![MetricOp::RowCount],
+                    vec![MetricOp::row_count()],
                     vec![Filter {
                         field: Some("test".to_string()),
                         kind: FilterKind::Gte(100.into()),
@@ -1702,7 +1702,7 @@ mod test {
                 ),
                 Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
-                    "SELECT count() AS \"metric_row_count\"\n",
+                    "SELECT count() AS \"metric_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "{field_test:Identifier}>={filter_0_filter_test_gte_value:Double}\n",
@@ -1722,7 +1722,7 @@ mod test {
             ),
             (
                 Query::with_filters(
-                    vec![MetricOp::RowCount],
+                    vec![MetricOp::row_count()],
                     vec![Filter {
                         field: Some("test".to_string()),
                         kind: FilterKind::Gte(200.into()),
@@ -1731,7 +1731,7 @@ mod test {
                 ),
                 Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
-                    "SELECT count() AS \"metric_row_count\"\n",
+                    "SELECT count() AS \"metric_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "NOT {field_test:Identifier}>={filter_0_filter_test_not_gte_value:Double}\n",
@@ -1751,7 +1751,7 @@ mod test {
             ),
             (
                 Query::with_filters(
-                    vec![MetricOp::RowCount],
+                    vec![MetricOp::row_count()],
                     vec![Filter {
                         field: Some("test".to_string()),
                         kind: FilterKind::Range([300.into(), 700.into()]),
@@ -1760,7 +1760,7 @@ mod test {
                 ),
                 Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
-                    "SELECT count() AS \"metric_row_count\"\n",
+                    "SELECT count() AS \"metric_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "({field_test:Identifier}>={filter_0_filter_test_range_value:Double}",
@@ -1786,7 +1786,7 @@ mod test {
             ),
             (
                 Query::with_filters(
-                    vec![MetricOp::RowCount],
+                    vec![MetricOp::row_count()],
                     vec![
                         Filter {
                             field: Some("test_1".to_string()),
@@ -1802,7 +1802,7 @@ mod test {
                 ),
                 Schema::with_fields(&[("test_1", DataType::Number), ("test_2", DataType::Text)]),
                 concat!(
-                    "SELECT count() AS \"metric_row_count\"\n",
+                    "SELECT count() AS \"metric_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "{field_test_1:Identifier}={filter_0_filter_test_1_equal_value:Double}",
@@ -1825,7 +1825,7 @@ mod test {
             ),
             (
                 Query::with_filters(
-                    vec![MetricOp::RowCount],
+                    vec![MetricOp::row_count()],
                     vec![Filter {
                         field: None,
                         kind: FilterKind::And(vec![
@@ -1845,7 +1845,7 @@ mod test {
                 ),
                 Schema::with_fields(&[("test_1", DataType::Number), ("test_2", DataType::Text)]),
                 concat!(
-                    "SELECT count() AS \"metric_row_count\"\n",
+                    "SELECT count() AS \"metric_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "({field_test_1:Identifier}={filter_0_filter_test_1_equal_value:Double}",
@@ -1868,7 +1868,7 @@ mod test {
             ),
             (
                 Query::with_filters(
-                    vec![MetricOp::RowCount],
+                    vec![MetricOp::row_count()],
                     vec![Filter {
                         field: None,
                         kind: FilterKind::And(vec![
@@ -1888,7 +1888,7 @@ mod test {
                 ),
                 Schema::with_fields(&[("test_1", DataType::Number), ("test_2", DataType::Text)]),
                 concat!(
-                    "SELECT count() AS \"metric_row_count\"\n",
+                    "SELECT count() AS \"metric_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "NOT({field_test_1:Identifier}={filter_0_filter_test_1_equal_value:Double}",
@@ -1911,7 +1911,7 @@ mod test {
             ),
             (
                 Query::with_filters(
-                    vec![MetricOp::RowCount],
+                    vec![MetricOp::row_count()],
                     vec![Filter {
                         field: None,
                         kind: FilterKind::Or(vec![
@@ -1931,7 +1931,7 @@ mod test {
                 ),
                 Schema::with_fields(&[("test_1", DataType::Number), ("test_2", DataType::Text)]),
                 concat!(
-                    "SELECT count() AS \"metric_row_count\"\n",
+                    "SELECT count() AS \"metric_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "({field_test_1:Identifier}={filter_0_filter_test_1_equal_value:Double}",
@@ -1954,7 +1954,7 @@ mod test {
             ),
             (
                 Query::with_filters(
-                    vec![MetricOp::RowCount],
+                    vec![MetricOp::row_count()],
                     vec![Filter {
                         field: None,
                         kind: FilterKind::Or(vec![
@@ -1974,7 +1974,7 @@ mod test {
                 ),
                 Schema::with_fields(&[("test_1", DataType::Number), ("test_2", DataType::Text)]),
                 concat!(
-                    "SELECT count() AS \"metric_row_count\"\n",
+                    "SELECT count() AS \"metric_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "NOT({field_test_1:Identifier}={filter_0_filter_test_1_equal_value:Double}",
@@ -1997,7 +1997,7 @@ mod test {
             ),
             (
                 Query::with_filters(
-                    vec![MetricOp::RowCount],
+                    vec![MetricOp::row_count()],
                     vec![
                         Filter {
                             field: None,
@@ -2111,7 +2111,7 @@ mod test {
                     ("test_9", DataType::Text),
                 ]),
                 concat!(
-                    "SELECT count() AS \"metric_row_count\"\n",
+                    "SELECT count() AS \"metric_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE (",
                     "{field_test_1:Identifier}={filter_0_filter_test_1_equal_value:Double} OR ",
@@ -2250,18 +2250,18 @@ mod test {
         let cases = vec![
             (
                 Query::with_sort(
-                    vec![MetricOp::RowCount],
+                    vec![MetricOp::row_count()],
                     vec![Sort {
-                        field: "metric_row_count".to_string(),
+                        field: "metric_count".to_string(),
                         direction: Direction::Asc,
                         nulls: Nulls::Last,
                     }],
                 ),
                 schema_1(),
                 concat!(
-                    "SELECT count() AS \"metric_row_count\"\n",
+                    "SELECT count() AS \"metric_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
-                    "ORDER BY {sort_metric_row_count_asc_nulls_last_field:Identifier} ",
+                    "ORDER BY {sort_metric_count_asc_nulls_last_field:Identifier} ",
                     "ASC NULLS LAST\n",
                     "FORMAT JSON"
                 ),
@@ -2269,8 +2269,8 @@ mod test {
                     vec![
                         ("param_source_table_1".to_string(), table_name.to_string()),
                         (
-                            "param_sort_metric_row_count_asc_nulls_last_field".to_string(),
-                            "metric_row_count".to_string(),
+                            "param_sort_metric_count_asc_nulls_last_field".to_string(),
+                            "metric_count".to_string(),
                         ),
                     ]
                     .into_iter(),
@@ -2278,18 +2278,18 @@ mod test {
             ),
             (
                 Query::with_sort(
-                    vec![MetricOp::RowCount],
+                    vec![MetricOp::row_count()],
                     vec![Sort {
-                        field: "metric_row_count".to_string(),
+                        field: "metric_count".to_string(),
                         direction: Direction::Desc,
                         nulls: Nulls::Last,
                     }],
                 ),
                 schema_1(),
                 concat!(
-                    "SELECT count() AS \"metric_row_count\"\n",
+                    "SELECT count() AS \"metric_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
-                    "ORDER BY {sort_metric_row_count_desc_nulls_last_field:Identifier} ",
+                    "ORDER BY {sort_metric_count_desc_nulls_last_field:Identifier} ",
                     "DESC NULLS LAST\n",
                     "FORMAT JSON"
                 ),
@@ -2297,8 +2297,8 @@ mod test {
                     vec![
                         ("param_source_table_1".to_string(), table_name.to_string()),
                         (
-                            "param_sort_metric_row_count_desc_nulls_last_field".to_string(),
-                            "metric_row_count".to_string(),
+                            "param_sort_metric_count_desc_nulls_last_field".to_string(),
+                            "metric_count".to_string(),
                         ),
                     ]
                     .into_iter(),
@@ -2306,18 +2306,18 @@ mod test {
             ),
             (
                 Query::with_sort(
-                    vec![MetricOp::RowCount],
+                    vec![MetricOp::row_count()],
                     vec![Sort {
-                        field: "metric_row_count".to_string(),
+                        field: "metric_count".to_string(),
                         direction: Direction::Asc,
                         nulls: Nulls::First,
                     }],
                 ),
                 schema_1(),
                 concat!(
-                    "SELECT count() AS \"metric_row_count\"\n",
+                    "SELECT count() AS \"metric_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
-                    "ORDER BY {sort_metric_row_count_asc_nulls_first_field:Identifier} ",
+                    "ORDER BY {sort_metric_count_asc_nulls_first_field:Identifier} ",
                     "ASC NULLS FIRST\n",
                     "FORMAT JSON"
                 ),
@@ -2325,8 +2325,8 @@ mod test {
                     vec![
                         ("param_source_table_1".to_string(), table_name.to_string()),
                         (
-                            "param_sort_metric_row_count_asc_nulls_first_field".to_string(),
-                            "metric_row_count".to_string(),
+                            "param_sort_metric_count_asc_nulls_first_field".to_string(),
+                            "metric_count".to_string(),
                         ),
                     ]
                     .into_iter(),
@@ -2334,27 +2334,27 @@ mod test {
             ),
             (
                 Query::with_sort(
-                    vec![MetricOp::RowCount],
+                    vec![MetricOp::row_count()],
                     vec![Sort {
-                        field: "metric_row_count".to_string(),
+                        field: "metric_count".to_string(),
                         direction: Direction::Desc,
                         nulls: Nulls::First,
                     }],
                 ),
                 schema_1(),
                 concat!(
-                    "SELECT count() AS \"metric_row_count\"\n",
+                    "SELECT count() AS \"metric_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "ORDER BY ",
-                    "{sort_metric_row_count_desc_nulls_first_field:Identifier} DESC NULLS FIRST\n",
+                    "{sort_metric_count_desc_nulls_first_field:Identifier} DESC NULLS FIRST\n",
                     "FORMAT JSON"
                 ),
                 HashMap::<String, String>::from_iter(
                     vec![
                         ("param_source_table_1".to_string(), table_name.to_string()),
                         (
-                            "param_sort_metric_row_count_desc_nulls_first_field".to_string(),
-                            "metric_row_count".to_string(),
+                            "param_sort_metric_count_desc_nulls_first_field".to_string(),
+                            "metric_count".to_string(),
                         ),
                     ]
                     .into_iter(),
@@ -2363,14 +2363,14 @@ mod test {
             (
                 Query::with_sort(
                     vec![
-                        MetricOp::RowCount,
+                        MetricOp::row_count(),
                         MetricOp::Avg {
                             field: "avg".to_string(),
                         },
                     ],
                     vec![
                         Sort {
-                            field: "metric_row_count".to_string(),
+                            field: "metric_count".to_string(),
                             direction: Direction::Desc,
                             nulls: Nulls::First,
                         },
@@ -2383,11 +2383,11 @@ mod test {
                 ),
                 Schema::with_fields(&[("avg", DataType::Number)]),
                 concat!(
-                    "SELECT count() AS \"metric_row_count\",",
+                    "SELECT count() AS \"metric_count\",",
                     "avg({field_avg:Identifier}) AS \"metric_avg_avg\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "ORDER BY ",
-                    "{sort_metric_row_count_desc_nulls_first_field:Identifier} DESC NULLS FIRST,",
+                    "{sort_metric_count_desc_nulls_first_field:Identifier} DESC NULLS FIRST,",
                     "{sort_metric_avg_avg_asc_nulls_last_field:Identifier} ASC NULLS LAST\n",
                     "FORMAT JSON"
                 ),
@@ -2395,8 +2395,8 @@ mod test {
                     vec![
                         ("param_source_table_1".to_string(), table_name.to_string()),
                         (
-                            "param_sort_metric_row_count_desc_nulls_first_field".to_string(),
-                            "metric_row_count".to_string(),
+                            "param_sort_metric_count_desc_nulls_first_field".to_string(),
+                            "metric_count".to_string(),
                         ),
                         ("param_field_avg".to_string(), "avg".to_string()),
                         (
@@ -2410,20 +2410,18 @@ mod test {
             (
                 Query::with_sort(
                     vec![
-                        MetricOp::RowCount,
+                        MetricOp::row_count(),
                         MetricOp::Sum {
                             fields: vec!["sum".to_string()],
                         },
                         MetricOp::Avg {
                             field: "avg".to_string(),
                         },
-                        MetricOp::CountDistinct {
-                            fields: vec!["cd1".to_string(), "cd2".to_string()],
-                        },
+                        MetricOp::distinct_count(vec!["cd1".to_string(), "cd2".to_string()]),
                     ],
                     vec![
                         Sort {
-                            field: "metric_row_count".to_string(),
+                            field: "metric_count".to_string(),
                             direction: Direction::Desc,
                             nulls: Nulls::First,
                         },
@@ -2451,14 +2449,14 @@ mod test {
                     ("cd2", DataType::Number),
                 ]),
                 concat!(
-                    "SELECT count() AS \"metric_row_count\",",
+                    "SELECT count() AS \"metric_count\",",
                     "sum({field_sum:Identifier}) AS \"metric_sum_sum\",",
                     "avg({field_avg:Identifier}) AS \"metric_avg_avg\",",
                     "count(distinct {field_cd1:Identifier},{field_cd2:Identifier})",
                     " AS \"metric_count_distinct_cd1_cd2\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "ORDER BY ",
-                    "{sort_metric_row_count_desc_nulls_first_field:Identifier} DESC NULLS FIRST,",
+                    "{sort_metric_count_desc_nulls_first_field:Identifier} DESC NULLS FIRST,",
                     "{sort_metric_sum_sum_asc_nulls_first_field:Identifier} ASC NULLS FIRST,",
                     "{sort_metric_avg_avg_desc_nulls_last_field:Identifier} DESC NULLS LAST,",
                     "{sort_metric_count_distinct_cd1_cd2_asc_nulls_last_field:Identifier} ",
@@ -2473,8 +2471,8 @@ mod test {
                         ("param_field_cd1".to_string(), "cd1".to_string()),
                         ("param_field_cd2".to_string(), "cd2".to_string()),
                         (
-                            "param_sort_metric_row_count_desc_nulls_first_field".to_string(),
-                            "metric_row_count".to_string(),
+                            "param_sort_metric_count_desc_nulls_first_field".to_string(),
+                            "metric_count".to_string(),
                         ),
                         (
                             "param_sort_metric_sum_sum_asc_nulls_first_field".to_string(),
@@ -2508,10 +2506,10 @@ mod test {
     fn test_limit_clickhouse_query() {
         let table_name = "table_1";
         let schema = schema_1();
-        let query = Query::with_limit(vec![MetricOp::RowCount], 111);
+        let query = Query::with_limit(vec![MetricOp::row_count()], 111);
 
         let sql = concat!(
-            "SELECT count() AS \"metric_row_count\"\n",
+            "SELECT count() AS \"metric_count\"\n",
             "FROM {source_table_1:Identifier}\n",
             "LIMIT {limit_value:UInt32}\n",
             "FORMAT JSON"
@@ -2538,16 +2536,16 @@ mod test {
         let cases = vec![
             (
                 Query::with_source(
-                    vec![MetricOp::RowCount],
-                    Query::with_metric_ops(vec![MetricOp::RowCount]),
+                    vec![MetricOp::row_count()],
+                    Query::with_metric_ops(vec![MetricOp::row_count()]),
                 ),
                 concat!(
                     "WITH\n",
                     "subquery_0 AS (\n",
-                    "SELECT count() AS \"metric_row_count\"\n",
+                    "SELECT count() AS \"metric_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     ")\n",
-                    "SELECT count() AS \"metric_row_count\"\n",
+                    "SELECT count() AS \"metric_count\"\n",
                     "FROM {source_subquery_0:Identifier}\n",
                     "FORMAT JSON"
                 ),
@@ -2564,23 +2562,23 @@ mod test {
             ),
             (
                 Query::with_source(
-                    vec![MetricOp::RowCount],
+                    vec![MetricOp::row_count()],
                     Query::with_source(
-                        vec![MetricOp::RowCount],
-                        Query::with_metric_ops(vec![MetricOp::RowCount]),
+                        vec![MetricOp::row_count()],
+                        Query::with_metric_ops(vec![MetricOp::row_count()]),
                     ),
                 ),
                 concat!(
                     "WITH\n",
                     "subquery_0 AS (\n",
-                    "SELECT count() AS \"metric_row_count\"\n",
+                    "SELECT count() AS \"metric_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "),\n",
                     "subquery_1 AS (\n",
-                    "SELECT count() AS \"metric_row_count\"\n",
+                    "SELECT count() AS \"metric_count\"\n",
                     "FROM {source_subquery_0:Identifier}\n",
                     ")\n",
-                    "SELECT count() AS \"metric_row_count\"\n",
+                    "SELECT count() AS \"metric_count\"\n",
                     "FROM {source_subquery_1:Identifier}\n",
                     "FORMAT JSON"
                 ),
@@ -2601,30 +2599,30 @@ mod test {
             ),
             (
                 Query::with_source(
-                    vec![MetricOp::RowCount],
+                    vec![MetricOp::row_count()],
                     Query::with_source(
-                        vec![MetricOp::RowCount],
+                        vec![MetricOp::row_count()],
                         Query::with_source(
-                            vec![MetricOp::RowCount],
-                            Query::with_metric_ops(vec![MetricOp::RowCount]),
+                            vec![MetricOp::row_count()],
+                            Query::with_metric_ops(vec![MetricOp::row_count()]),
                         ),
                     ),
                 ),
                 concat!(
                     "WITH\n",
                     "subquery_0 AS (\n",
-                    "SELECT count() AS \"metric_row_count\"\n",
+                    "SELECT count() AS \"metric_count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "),\n",
                     "subquery_1 AS (\n",
-                    "SELECT count() AS \"metric_row_count\"\n",
+                    "SELECT count() AS \"metric_count\"\n",
                     "FROM {source_subquery_0:Identifier}\n",
                     "),\n",
                     "subquery_2 AS (\n",
-                    "SELECT count() AS \"metric_row_count\"\n",
+                    "SELECT count() AS \"metric_count\"\n",
                     "FROM {source_subquery_1:Identifier}\n",
                     ")\n",
-                    "SELECT count() AS \"metric_row_count\"\n",
+                    "SELECT count() AS \"metric_count\"\n",
                     "FROM {source_subquery_2:Identifier}\n",
                     "FORMAT JSON"
                 ),
@@ -2669,7 +2667,7 @@ mod test {
                     vec![
                         Metric {
                             name: None,
-                            op: MetricOp::RowCount,
+                            op: MetricOp::row_count(),
                             filters: vec![],
                         },
                         Metric {
@@ -2701,7 +2699,7 @@ mod test {
                         "metric_sum_sum_field",
                         "custom_drilldown_name",
                         "custom_avg_name",
-                        "metric_row_count",
+                        "metric_count",
                         "field_1",
                     ]
                     .iter()
@@ -2719,7 +2717,7 @@ mod test {
                     "sum({field_sum_field:Identifier}) AS \"metric_sum_sum_field\",",
                     "{field_field_2:Identifier} AS \"custom_drilldown_name\",",
                     "avg({field_avg_field:Identifier}) AS \"custom_avg_name\",",
-                    "count() AS \"metric_row_count\",",
+                    "count() AS \"metric_count\",",
                     "{field_field_1:Identifier} AS \"field_1\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "GROUP BY {field_field_1:Identifier},",
@@ -2742,22 +2740,22 @@ mod test {
                     vec![
                         Metric {
                             name: Some("ordered_metric_1".to_string()),
-                            op: MetricOp::RowCount,
+                            op: MetricOp::row_count(),
                             filters: vec![],
                         },
                         Metric {
                             name: Some("ordered_metric_2".to_string()),
-                            op: MetricOp::RowCount,
+                            op: MetricOp::row_count(),
                             filters: vec![],
                         },
                         Metric {
                             name: Some("unordered_metric_1".to_string()),
-                            op: MetricOp::RowCount,
+                            op: MetricOp::row_count(),
                             filters: vec![],
                         },
                         Metric {
                             name: Some("unordered_metric_2".to_string()),
-                            op: MetricOp::RowCount,
+                            op: MetricOp::row_count(),
                             filters: vec![],
                         },
                     ],
@@ -2825,12 +2823,12 @@ mod test {
                     vec![
                         Metric {
                             name: Some("metric_1".to_string()),
-                            op: MetricOp::RowCount,
+                            op: MetricOp::row_count(),
                             filters: vec![],
                         },
                         Metric {
                             name: Some("metric_2".to_string()),
-                            op: MetricOp::RowCount,
+                            op: MetricOp::row_count(),
                             filters: vec![],
                         },
                     ],

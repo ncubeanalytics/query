@@ -113,9 +113,11 @@ mod test {
             ),
             (
                 Query {
-                    metrics: vec![Metric::with_op(MetricOp::RowCount)],
+                    metrics: vec![Metric::with_op(MetricOp::row_count())],
                     drilldown: vec![Drilldown::with_field("drilldown_test")],
-                    source: Some(Box::new(Query::with_metric_ops(vec![MetricOp::RowCount]))),
+                    source: Some(Box::new(Query::with_metric_ops(
+                        vec![MetricOp::row_count()],
+                    ))),
                     sort: vec![Sort {
                         field: "sort_test".to_string(),
                         direction: Direction::default(),

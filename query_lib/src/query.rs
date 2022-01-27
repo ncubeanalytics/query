@@ -46,10 +46,12 @@ pub enum MetricOp {
     Avg {
         field: String,
     },
-    CountDistinct {
-        fields: Vec<String>,
+    Count {
+        #[serde(default)]
+        approximate: bool, // could consider making this true as default, or as a config option
+        #[serde(default)]
+        distinct_on: Vec<String>,
     },
-    RowCount,
     Quantile {
         field: String,
         fraction: f32,
@@ -80,6 +82,21 @@ pub enum MetricOp {
         #[serde(default)]
         sort: Vec<Sort>,
     },
+}
+
+impl MetricOp {
+    pub fn row_count() -> Self {
+        MetricOp::Count {
+            approximate: false,
+            distinct_on: vec![],
+        }
+    }
+    pub fn distinct_count(fields: Vec<String>) -> Self {
+        MetricOp::Count {
+            approximate: false,
+            distinct_on: fields,
+        }
+    }
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -802,27 +819,28 @@ mod test {
             (
                 r#"
                 {
-                    "op": "count_distinct",
-                    "fields": ["field_1", "field_2"]
+                    "op": "count",
+                    "distinct_on": ["field_1", "field_2"]
                 }
                 "#,
                 Metric {
                     name: None,
-                    op: MetricOp::CountDistinct {
-                        fields: vec!["field_1".to_string(), "field_2".to_string()],
-                    },
+                    op: MetricOp::distinct_count(vec![
+                        "field_1".to_string(),
+                        "field_2".to_string(),
+                    ]),
                     filters: vec![],
                 },
             ),
             (
                 r#"
                 {
-                    "op": "row_count"
+                    "op": "count"
                 }
                 "#,
                 Metric {
                     name: None,
-                    op: MetricOp::RowCount,
+                    op: MetricOp::row_count(),
                     filters: vec![],
                 },
             ),
@@ -1004,8 +1022,8 @@ mod test {
                         "fields": ["field_1", "field_2"]
                     },
                     {
-                        "op": "count_distinct",
-                        "fields": ["field_3"]
+                        "op": "count",
+                        "distinct_on": ["field_3"]
                     },
                     {
                         "op": "last",
@@ -1019,7 +1037,7 @@ mod test {
                         ]
                     }
                 ],
-                "drilldown": [
+                "fields": [
                     {
                         "name": "custom_drilldown_name",
                         "field": "field_4"
@@ -1071,7 +1089,7 @@ mod test {
                         "field": "field_5"
                     }
                 ],
-                "columns": ["field_5", "custom_sum_name", "count_distinct_field_3"],
+                "field_order": ["field_5", "custom_sum_name", "count_distinct_field_3"],
                 "limit": 20,
                 "totals": true
             }
@@ -1087,9 +1105,7 @@ mod test {
                     },
                     Metric {
                         name: None,
-                        op: MetricOp::CountDistinct {
-                            fields: vec!["field_3".to_string()],
-                        },
+                        op: MetricOp::distinct_count(vec!["field_3".to_string()]),
                         filters: vec![],
                     },
                     Metric {
