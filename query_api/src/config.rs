@@ -6,21 +6,21 @@ use lib::config::SchemaTrackerConfig;
 
 use common::{config::CommonConfig, logging::LoggingConfig};
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub struct AzureDWConfig {
     pub ado_connection_string: String,
     pub connection_pool_size: u32,
 }
 
-#[derive(Debug, Deserialize)]
-pub enum OlapEngine {
+#[derive(Debug, Clone, Deserialize)]
+pub enum OlapEngineConfig {
     #[serde(rename = "azure_dw")]
     AzureDW(AzureDWConfig),
     #[serde(rename = "clickhouse")]
     ClickHouse(ClickhouseConfig),
 }
 
-impl Default for OlapEngine {
+impl Default for OlapEngineConfig {
     fn default() -> Self {
         Self::AzureDW(AzureDWConfig {
             ado_connection_string: "".to_owned(),
@@ -40,7 +40,7 @@ pub struct Config {
     pub logging: LoggingConfig,
     pub schema_tracker: SchemaTrackerConfig,
     pub service: ServiceConfig,
-    pub olap_engine: OlapEngine,
+    pub olap_engine: OlapEngineConfig,
     pub schema_table: Vec<SchemaTable>,
 }
 
@@ -48,7 +48,7 @@ impl CommonConfig for Config {
     const ENV_CONFIG: &'static str = "NCUBE_QUERY_API_CONFIG";
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(default)]
 pub struct ClickhouseConfig {
     pub host: String,
