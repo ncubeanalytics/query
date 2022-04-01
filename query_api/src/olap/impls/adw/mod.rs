@@ -187,22 +187,22 @@ fn convert_row_to_json_object(
             }
             match val {
                 ColumnData::U8(v) => {
-                    row_data[col_name] = v.into();
+                    row_data[col_name] = v.map(|v| v.to_string()).into();
                 }
                 ColumnData::I16(v) => {
-                    row_data[col_name] = v.into();
+                    row_data[col_name] = v.map(|v| v.to_string()).into();
                 }
                 ColumnData::I32(v) => {
-                    row_data[col_name] = v.into();
+                    row_data[col_name] = v.map(|v| v.to_string()).into();
                 }
                 ColumnData::I64(v) => {
-                    row_data[col_name] = v.into();
+                    row_data[col_name] = v.map(|v| v.to_string()).into();
                 }
                 ColumnData::F32(v) => {
-                    row_data[col_name] = v.into();
+                    row_data[col_name] = v.map(|v| v.to_string()).into();
                 }
                 ColumnData::F64(v) => {
-                    row_data[col_name] = v.into();
+                    row_data[col_name] = v.map(|v| v.to_string()).into();
                 }
                 ColumnData::Bit(v) => {
                     row_data[col_name] = v.into();
