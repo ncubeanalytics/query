@@ -13,7 +13,8 @@ use rdkafka::{
     topic_partition_list::{Offset, TopicPartitionList},
     ClientConfig,
 };
-use reqwest::Client as HTTPClient;
+use reqwest_middleware::ClientBuilder;
+use reqwest_retry::{policies::ExponentialBackoff, RetryTransientMiddleware};
 use serde::{Deserialize, Serialize};
 use tokio::{
     select,
@@ -26,7 +27,7 @@ use crate::config::SchemaTrackerConfig;
 
 pub mod error;
 
-use error::{Error, Result};
+use error::{Error, Result, SchemaServiceError};
 
 const KAFKA_UNMANAGED_GROUP: &str = "_unmanaged_group";
 const CHAN_CAP: usize = 512;
@@ -249,34 +250,37 @@ struct SchemaQueryResult {
     items: Vec<Schema>,
 }
 
-async fn query_schemas(schema_service_url: &str) -> std::result::Result<SchemaQueryResult, String> {
-    let http_client = HTTPClient::new();
+async fn query_schemas(
+    schema_service_url: &str,
+) -> std::result::Result<SchemaQueryResult, SchemaServiceError> {
+    let retry_policy = ExponentialBackoff::builder()
+        .backoff_exponent(2)
+        .retry_bounds(Duration::from_secs(1), Duration::from_secs(60))
+        .build_with_total_retry_duration(Duration::from_secs(5 * 60));
+    let http_client = ClientBuilder::new(reqwest::Client::new())
+        .with(RetryTransientMiddleware::new_with_policy(retry_policy))
+        .build();
     let mut url = schema_service_url.to_owned();
     url.push_str("/schema");
-    let res = http_client.get(url).send().await;
+    let res = http_client.get(url).send().await?;
 
-    match res {
-        Err(e) => Err(format!("Network error: {}", e)),
-        Ok(res) => {
-            let status = res.status();
+    let status = res.status();
 
-            if status.is_client_error() || status.is_server_error() {
-                let error_response = res.text().await;
-                let error_content = match error_response {
-                    Ok(error_response) => error_response,
-                    Err(e) => format!("{}", e),
-                };
-                return Err(format!(
-                    "Server error: status: {}, content: {}",
-                    status, error_content
-                ));
-            }
-            let data = res.json::<SchemaQueryResult>().await;
-            match data {
-                Err(e) => Err(format!("Response parse error: {}", e)),
-                Ok(data) => Ok(data),
-            }
-        }
+    if status.is_client_error() || status.is_server_error() {
+        let error_response = res.text().await;
+        let error_content = match error_response {
+            Ok(error_response) => error_response,
+            Err(e) => format!("{}", e),
+        };
+        return Err(SchemaServiceError::HttpStatus {
+            status,
+            content: error_content,
+        });
+    }
+    let data = res.json::<SchemaQueryResult>().await;
+    match data {
+        Err(e) => Err(SchemaServiceError::Parse(e)),
+        Ok(data) => Ok(data),
     }
 }
 
@@ -312,7 +316,11 @@ async fn schema_tracker_task(
                 }
             }
             Err(e) => {
-                warn!("Failed to query schema service with error: {}", e)
+                error!(%e, "Error retrieving schemas from schema service");
+                startup_status_tx
+                    .send(Err(Error::from(e)))
+                    .expect("Could not send startup error from schema tracking task");
+                return;
             }
         }
     }
@@ -326,22 +334,18 @@ async fn schema_tracker_task(
             Ok(p) => p,
             Err(err) => {
                 error!(%err, "Error fetching schemas topic details");
-
                 startup_status_tx
                     .send(Err(err))
                     .expect("Could not send startup error from schema tracking task");
-
                 return;
             }
         };
 
     if let Err(err) = consumer.assign(&assign_tpl) {
         error!(%err, "Error assigning schema topic partitions to consumer");
-
         startup_status_tx
             .send(Err(err.into()))
             .expect("Could not send startup error from schema tracking task");
-
         return;
     }
 

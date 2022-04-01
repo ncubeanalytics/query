@@ -255,6 +255,26 @@ impl ClickhouseQuery {
                 );
             }
 
+            Max { field } => {
+                self.add_agg_fn_name(metric, "max");
+                self.add_param(
+                    &Self::field_name(field),
+                    field.clone(),
+                    ClickhouseDataType::Identifier,
+                    None,
+                );
+            }
+
+            Min { field } => {
+                self.add_agg_fn_name(metric, "min");
+                self.add_param(
+                    &Self::field_name(field),
+                    field.clone(),
+                    ClickhouseDataType::Identifier,
+                    None,
+                );
+            }
+
             Count {
                 approximate: _, // XXX: implement
                 distinct_on,
@@ -926,7 +946,7 @@ mod test {
                 }]),
                 Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
-                    "SELECT sum({field_test:Identifier}) AS \"metric_sum_test\"\n",
+                    "SELECT sum({field_test:Identifier}) AS \"sum_test\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "FORMAT JSON"
                 ),
@@ -944,7 +964,7 @@ mod test {
                 }]),
                 Schema::with_fields(&[("testing", DataType::Number)]),
                 concat!(
-                    "SELECT avg({field_testing:Identifier}) AS \"metric_avg_testing\"\n",
+                    "SELECT avg({field_testing:Identifier}) AS \"avg_testing\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "FORMAT JSON"
                 ),
@@ -961,7 +981,7 @@ mod test {
                 Schema::with_fields(&[("cd1", DataType::Text), ("cd2", DataType::Text)]),
                 concat!(
                     "SELECT count(distinct {field_cd1:Identifier},{field_cd2:Identifier})",
-                    " AS \"metric_count_distinct_cd1_cd2\"\n",
+                    " AS \"count_distinct_cd1_cd2\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "FORMAT JSON"
                 ),
@@ -975,7 +995,7 @@ mod test {
                 Query::with_metric_ops(vec![MetricOp::row_count()]),
                 schema_1(),
                 concat!(
-                    "SELECT count() AS \"metric_count\"\n",
+                    "SELECT count() AS \"count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "FORMAT JSON"
                 ),
@@ -991,7 +1011,7 @@ mod test {
                 Schema::with_fields(&[("test_quantile", DataType::Timestamp)]),
                 concat!(
                     "SELECT quantile(0.321)({field_test_quantile:Identifier}) AS ",
-                    "\"metric_quantile_test_quantile\"\n",
+                    "\"quantile_test_quantile\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "FORMAT JSON"
                 ),
@@ -1032,13 +1052,13 @@ mod test {
                 concat!(
                     "SELECT ",
                     "sum({field_sum1:Identifier}+{field_sum2:Identifier})",
-                    " AS \"metric_sum_sum1_sum2\",",
-                    "avg({field_avg:Identifier}) AS \"metric_avg_avg\",",
+                    " AS \"sum_sum1_sum2\",",
+                    "avg({field_avg:Identifier}) AS \"avg_avg\",",
                     "count(distinct {field_cd1:Identifier},",
-                    "{field_cd2:Identifier}) AS \"metric_count_distinct_cd1_cd2\",",
-                    "count() AS \"metric_count\",",
+                    "{field_cd2:Identifier}) AS \"count_distinct_cd1_cd2\",",
+                    "count() AS \"count\",",
                     "quantile(0.1234)({field_quantile:Identifier}) AS ",
-                    "\"metric_quantile_quantile\"\n",
+                    "\"quantile_quantile\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "FORMAT JSON"
                 ),
@@ -1089,7 +1109,7 @@ mod test {
                 ]),
                 concat!(
                     "SELECT sumIf({field_field_1:Identifier}+{field_field_2:Identifier},",
-                    "{field_field_3:Identifier} IS NULL) AS \"metric_sum_field_1_field_2\"\n",
+                    "{field_field_3:Identifier} IS NULL) AS \"sum_field_1_field_2\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "FORMAT JSON"
                 ),
@@ -1129,7 +1149,7 @@ mod test {
                     "{filter_0_filter_filter_field_lt_value:Double} AND ",
                     "{field_time_field:Identifier}=",
                     "parseDateTimeBestEffort({filter_1_filter_time_field_equal_value:Text}))",
-                    " AS \"metric_count\"\n",
+                    " AS \"count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "FORMAT JSON"
                 ),
@@ -1175,7 +1195,7 @@ mod test {
                 Query::with_metric_ops(vec![MetricOp::row_count()]),
                 schema_1(),
                 concat!(
-                    "SELECT count() AS \"metric_count\"\n",
+                    "SELECT count() AS \"count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "FORMAT JSON"
                 ),
@@ -1191,7 +1211,7 @@ mod test {
                 Schema::with_fields(&[("test_drilldown", DataType::Text)]),
                 concat!(
                     "SELECT {field_test_drilldown:Identifier} AS \"test_drilldown\"",
-                    ",count() AS \"metric_count\"\n",
+                    ",count() AS \"count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "GROUP BY {field_test_drilldown:Identifier}\n",
                     "FORMAT JSON"
@@ -1212,7 +1232,7 @@ mod test {
                 Schema::with_fields(&[("test_drilldown", DataType::Text)]),
                 concat!(
                     "SELECT {field_test_drilldown:Identifier} AS \"test_drilldown\"",
-                    ",count() AS \"metric_count\"\n",
+                    ",count() AS \"count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "GROUP BY {field_test_drilldown:Identifier} WITH TOTALS\n",
                     "FORMAT JSON"
@@ -1245,7 +1265,7 @@ mod test {
                     "SELECT {field_test_field:Identifier} AS \"test_field\",",
                     "{field_test_drilldown_1:Identifier} AS \"test_drilldown_1\",",
                     "{field_test_drilldown_2:Identifier} AS \"test_drilldown_2\",",
-                    "avg({field_test_field:Identifier}) AS \"metric_avg_test_field\"\n",
+                    "avg({field_test_field:Identifier}) AS \"avg_test_field\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "GROUP BY {field_test_field:Identifier},{field_test_drilldown_1:Identifier},",
                     "{field_test_drilldown_2:Identifier}\n",
@@ -1290,7 +1310,7 @@ mod test {
                     "SELECT {field_test_field:Identifier} AS \"test_field\",",
                     "{field_test_drilldown_1:Identifier} AS \"test_drilldown_1\",",
                     "{field_test_drilldown_2:Identifier} AS \"test_drilldown_2\",",
-                    "avg({field_test_field:Identifier}) AS \"metric_avg_test_field\"\n",
+                    "avg({field_test_field:Identifier}) AS \"avg_test_field\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "GROUP BY {field_test_field:Identifier},{field_test_drilldown_1:Identifier},",
                     "{field_test_drilldown_2:Identifier} WITH TOTALS\n",
@@ -1341,7 +1361,7 @@ mod test {
                 ),
                 Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
-                    "SELECT count() AS \"metric_count\"\n",
+                    "SELECT count() AS \"count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE {field_test:Identifier}={filter_0_filter_test_equal_value:Double}\n",
                     "FORMAT JSON"
@@ -1369,7 +1389,7 @@ mod test {
                 ),
                 Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
-                    "SELECT count() AS \"metric_count\"\n",
+                    "SELECT count() AS \"count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "{field_test:Identifier}!={filter_0_filter_test_not_equal_value:Double}\n",
@@ -1398,7 +1418,7 @@ mod test {
                 ),
                 Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
-                    "SELECT count() AS \"metric_count\"\n",
+                    "SELECT count() AS \"count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE {field_test:Identifier} IS NULL\n",
                     "FORMAT JSON"
@@ -1422,7 +1442,7 @@ mod test {
                 ),
                 Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
-                    "SELECT count() AS \"metric_count\"\n",
+                    "SELECT count() AS \"count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE {field_test:Identifier} IS NOT NULL\n",
                     "FORMAT JSON"
@@ -1446,7 +1466,7 @@ mod test {
                 ),
                 Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
-                    "SELECT count() AS \"metric_count\"\n",
+                    "SELECT count() AS \"count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "{field_test:Identifier} IN[",
@@ -1487,7 +1507,7 @@ mod test {
                 ),
                 Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
-                    "SELECT count() AS \"metric_count\"\n",
+                    "SELECT count() AS \"count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "{field_test:Identifier} NOT IN[",
@@ -1528,7 +1548,7 @@ mod test {
                 ),
                 Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
-                    "SELECT count() AS \"metric_count\"\n",
+                    "SELECT count() AS \"count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "{field_test:Identifier}<{filter_0_filter_test_lt_value:Double}\n",
@@ -1557,7 +1577,7 @@ mod test {
                 ),
                 Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
-                    "SELECT count() AS \"metric_count\"\n",
+                    "SELECT count() AS \"count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "NOT {field_test:Identifier}<{filter_0_filter_test_not_lt_value:Double}\n",
@@ -1586,7 +1606,7 @@ mod test {
                 ),
                 Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
-                    "SELECT count() AS \"metric_count\"\n",
+                    "SELECT count() AS \"count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "{field_test:Identifier}<={filter_0_filter_test_lte_value:Double}\n",
@@ -1615,7 +1635,7 @@ mod test {
                 ),
                 Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
-                    "SELECT count() AS \"metric_count\"\n",
+                    "SELECT count() AS \"count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "NOT {field_test:Identifier}<={filter_0_filter_test_not_lte_value:Double}\n",
@@ -1644,7 +1664,7 @@ mod test {
                 ),
                 Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
-                    "SELECT count() AS \"metric_count\"\n",
+                    "SELECT count() AS \"count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "{field_test:Identifier}>{filter_0_filter_test_gt_value:Double}\n",
@@ -1673,7 +1693,7 @@ mod test {
                 ),
                 Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
-                    "SELECT count() AS \"metric_count\"\n",
+                    "SELECT count() AS \"count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "NOT {field_test:Identifier}>{filter_0_filter_test_not_gt_value:Double}\n",
@@ -1702,7 +1722,7 @@ mod test {
                 ),
                 Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
-                    "SELECT count() AS \"metric_count\"\n",
+                    "SELECT count() AS \"count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "{field_test:Identifier}>={filter_0_filter_test_gte_value:Double}\n",
@@ -1731,7 +1751,7 @@ mod test {
                 ),
                 Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
-                    "SELECT count() AS \"metric_count\"\n",
+                    "SELECT count() AS \"count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "NOT {field_test:Identifier}>={filter_0_filter_test_not_gte_value:Double}\n",
@@ -1760,7 +1780,7 @@ mod test {
                 ),
                 Schema::with_fields(&[("test", DataType::Number)]),
                 concat!(
-                    "SELECT count() AS \"metric_count\"\n",
+                    "SELECT count() AS \"count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "({field_test:Identifier}>={filter_0_filter_test_range_value:Double}",
@@ -1802,7 +1822,7 @@ mod test {
                 ),
                 Schema::with_fields(&[("test_1", DataType::Number), ("test_2", DataType::Text)]),
                 concat!(
-                    "SELECT count() AS \"metric_count\"\n",
+                    "SELECT count() AS \"count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "{field_test_1:Identifier}={filter_0_filter_test_1_equal_value:Double}",
@@ -1845,7 +1865,7 @@ mod test {
                 ),
                 Schema::with_fields(&[("test_1", DataType::Number), ("test_2", DataType::Text)]),
                 concat!(
-                    "SELECT count() AS \"metric_count\"\n",
+                    "SELECT count() AS \"count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "({field_test_1:Identifier}={filter_0_filter_test_1_equal_value:Double}",
@@ -1888,7 +1908,7 @@ mod test {
                 ),
                 Schema::with_fields(&[("test_1", DataType::Number), ("test_2", DataType::Text)]),
                 concat!(
-                    "SELECT count() AS \"metric_count\"\n",
+                    "SELECT count() AS \"count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "NOT({field_test_1:Identifier}={filter_0_filter_test_1_equal_value:Double}",
@@ -1931,7 +1951,7 @@ mod test {
                 ),
                 Schema::with_fields(&[("test_1", DataType::Number), ("test_2", DataType::Text)]),
                 concat!(
-                    "SELECT count() AS \"metric_count\"\n",
+                    "SELECT count() AS \"count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "({field_test_1:Identifier}={filter_0_filter_test_1_equal_value:Double}",
@@ -1974,7 +1994,7 @@ mod test {
                 ),
                 Schema::with_fields(&[("test_1", DataType::Number), ("test_2", DataType::Text)]),
                 concat!(
-                    "SELECT count() AS \"metric_count\"\n",
+                    "SELECT count() AS \"count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE ",
                     "NOT({field_test_1:Identifier}={filter_0_filter_test_1_equal_value:Double}",
@@ -2111,7 +2131,7 @@ mod test {
                     ("test_9", DataType::Text),
                 ]),
                 concat!(
-                    "SELECT count() AS \"metric_count\"\n",
+                    "SELECT count() AS \"count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "WHERE (",
                     "{field_test_1:Identifier}={filter_0_filter_test_1_equal_value:Double} OR ",
@@ -2252,16 +2272,16 @@ mod test {
                 Query::with_sort(
                     vec![MetricOp::row_count()],
                     vec![Sort {
-                        field: "metric_count".to_string(),
+                        field: "count".to_string(),
                         direction: Direction::Asc,
                         nulls: Nulls::Last,
                     }],
                 ),
                 schema_1(),
                 concat!(
-                    "SELECT count() AS \"metric_count\"\n",
+                    "SELECT count() AS \"count\"\n",
                     "FROM {source_table_1:Identifier}\n",
-                    "ORDER BY {sort_metric_count_asc_nulls_last_field:Identifier} ",
+                    "ORDER BY {sort_count_asc_nulls_last_field:Identifier} ",
                     "ASC NULLS LAST\n",
                     "FORMAT JSON"
                 ),
@@ -2269,8 +2289,8 @@ mod test {
                     vec![
                         ("param_source_table_1".to_string(), table_name.to_string()),
                         (
-                            "param_sort_metric_count_asc_nulls_last_field".to_string(),
-                            "metric_count".to_string(),
+                            "param_sort_count_asc_nulls_last_field".to_string(),
+                            "count".to_string(),
                         ),
                     ]
                     .into_iter(),
@@ -2280,16 +2300,16 @@ mod test {
                 Query::with_sort(
                     vec![MetricOp::row_count()],
                     vec![Sort {
-                        field: "metric_count".to_string(),
+                        field: "count".to_string(),
                         direction: Direction::Desc,
                         nulls: Nulls::Last,
                     }],
                 ),
                 schema_1(),
                 concat!(
-                    "SELECT count() AS \"metric_count\"\n",
+                    "SELECT count() AS \"count\"\n",
                     "FROM {source_table_1:Identifier}\n",
-                    "ORDER BY {sort_metric_count_desc_nulls_last_field:Identifier} ",
+                    "ORDER BY {sort_count_desc_nulls_last_field:Identifier} ",
                     "DESC NULLS LAST\n",
                     "FORMAT JSON"
                 ),
@@ -2297,8 +2317,8 @@ mod test {
                     vec![
                         ("param_source_table_1".to_string(), table_name.to_string()),
                         (
-                            "param_sort_metric_count_desc_nulls_last_field".to_string(),
-                            "metric_count".to_string(),
+                            "param_sort_count_desc_nulls_last_field".to_string(),
+                            "count".to_string(),
                         ),
                     ]
                     .into_iter(),
@@ -2308,16 +2328,16 @@ mod test {
                 Query::with_sort(
                     vec![MetricOp::row_count()],
                     vec![Sort {
-                        field: "metric_count".to_string(),
+                        field: "count".to_string(),
                         direction: Direction::Asc,
                         nulls: Nulls::First,
                     }],
                 ),
                 schema_1(),
                 concat!(
-                    "SELECT count() AS \"metric_count\"\n",
+                    "SELECT count() AS \"count\"\n",
                     "FROM {source_table_1:Identifier}\n",
-                    "ORDER BY {sort_metric_count_asc_nulls_first_field:Identifier} ",
+                    "ORDER BY {sort_count_asc_nulls_first_field:Identifier} ",
                     "ASC NULLS FIRST\n",
                     "FORMAT JSON"
                 ),
@@ -2325,8 +2345,8 @@ mod test {
                     vec![
                         ("param_source_table_1".to_string(), table_name.to_string()),
                         (
-                            "param_sort_metric_count_asc_nulls_first_field".to_string(),
-                            "metric_count".to_string(),
+                            "param_sort_count_asc_nulls_first_field".to_string(),
+                            "count".to_string(),
                         ),
                     ]
                     .into_iter(),
@@ -2336,25 +2356,25 @@ mod test {
                 Query::with_sort(
                     vec![MetricOp::row_count()],
                     vec![Sort {
-                        field: "metric_count".to_string(),
+                        field: "count".to_string(),
                         direction: Direction::Desc,
                         nulls: Nulls::First,
                     }],
                 ),
                 schema_1(),
                 concat!(
-                    "SELECT count() AS \"metric_count\"\n",
+                    "SELECT count() AS \"count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "ORDER BY ",
-                    "{sort_metric_count_desc_nulls_first_field:Identifier} DESC NULLS FIRST\n",
+                    "{sort_count_desc_nulls_first_field:Identifier} DESC NULLS FIRST\n",
                     "FORMAT JSON"
                 ),
                 HashMap::<String, String>::from_iter(
                     vec![
                         ("param_source_table_1".to_string(), table_name.to_string()),
                         (
-                            "param_sort_metric_count_desc_nulls_first_field".to_string(),
-                            "metric_count".to_string(),
+                            "param_sort_count_desc_nulls_first_field".to_string(),
+                            "count".to_string(),
                         ),
                     ]
                     .into_iter(),
@@ -2370,12 +2390,12 @@ mod test {
                     ],
                     vec![
                         Sort {
-                            field: "metric_count".to_string(),
+                            field: "count".to_string(),
                             direction: Direction::Desc,
                             nulls: Nulls::First,
                         },
                         Sort {
-                            field: "metric_avg_avg".to_string(),
+                            field: "avg_avg".to_string(),
                             direction: Direction::Asc,
                             nulls: Nulls::Last,
                         },
@@ -2383,25 +2403,25 @@ mod test {
                 ),
                 Schema::with_fields(&[("avg", DataType::Number)]),
                 concat!(
-                    "SELECT count() AS \"metric_count\",",
-                    "avg({field_avg:Identifier}) AS \"metric_avg_avg\"\n",
+                    "SELECT count() AS \"count\",",
+                    "avg({field_avg:Identifier}) AS \"avg_avg\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "ORDER BY ",
-                    "{sort_metric_count_desc_nulls_first_field:Identifier} DESC NULLS FIRST,",
-                    "{sort_metric_avg_avg_asc_nulls_last_field:Identifier} ASC NULLS LAST\n",
+                    "{sort_count_desc_nulls_first_field:Identifier} DESC NULLS FIRST,",
+                    "{sort_avg_avg_asc_nulls_last_field:Identifier} ASC NULLS LAST\n",
                     "FORMAT JSON"
                 ),
                 HashMap::<String, String>::from_iter(
                     vec![
                         ("param_source_table_1".to_string(), table_name.to_string()),
                         (
-                            "param_sort_metric_count_desc_nulls_first_field".to_string(),
-                            "metric_count".to_string(),
+                            "param_sort_count_desc_nulls_first_field".to_string(),
+                            "count".to_string(),
                         ),
                         ("param_field_avg".to_string(), "avg".to_string()),
                         (
-                            "param_sort_metric_avg_avg_asc_nulls_last_field".to_string(),
-                            "metric_avg_avg".to_string(),
+                            "param_sort_avg_avg_asc_nulls_last_field".to_string(),
+                            "avg_avg".to_string(),
                         ),
                     ]
                     .into_iter(),
@@ -2421,22 +2441,22 @@ mod test {
                     ],
                     vec![
                         Sort {
-                            field: "metric_count".to_string(),
+                            field: "count".to_string(),
                             direction: Direction::Desc,
                             nulls: Nulls::First,
                         },
                         Sort {
-                            field: "metric_sum_sum".to_string(),
+                            field: "sum_sum".to_string(),
                             direction: Direction::Asc,
                             nulls: Nulls::First,
                         },
                         Sort {
-                            field: "metric_avg_avg".to_string(),
+                            field: "avg_avg".to_string(),
                             direction: Direction::Desc,
                             nulls: Nulls::Last,
                         },
                         Sort {
-                            field: "metric_count_distinct_cd1_cd2".to_string(),
+                            field: "count_distinct_cd1_cd2".to_string(),
                             direction: Direction::Asc,
                             nulls: Nulls::Last,
                         },
@@ -2449,17 +2469,17 @@ mod test {
                     ("cd2", DataType::Number),
                 ]),
                 concat!(
-                    "SELECT count() AS \"metric_count\",",
-                    "sum({field_sum:Identifier}) AS \"metric_sum_sum\",",
-                    "avg({field_avg:Identifier}) AS \"metric_avg_avg\",",
+                    "SELECT count() AS \"count\",",
+                    "sum({field_sum:Identifier}) AS \"sum_sum\",",
+                    "avg({field_avg:Identifier}) AS \"avg_avg\",",
                     "count(distinct {field_cd1:Identifier},{field_cd2:Identifier})",
-                    " AS \"metric_count_distinct_cd1_cd2\"\n",
+                    " AS \"count_distinct_cd1_cd2\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "ORDER BY ",
-                    "{sort_metric_count_desc_nulls_first_field:Identifier} DESC NULLS FIRST,",
-                    "{sort_metric_sum_sum_asc_nulls_first_field:Identifier} ASC NULLS FIRST,",
-                    "{sort_metric_avg_avg_desc_nulls_last_field:Identifier} DESC NULLS LAST,",
-                    "{sort_metric_count_distinct_cd1_cd2_asc_nulls_last_field:Identifier} ",
+                    "{sort_count_desc_nulls_first_field:Identifier} DESC NULLS FIRST,",
+                    "{sort_sum_sum_asc_nulls_first_field:Identifier} ASC NULLS FIRST,",
+                    "{sort_avg_avg_desc_nulls_last_field:Identifier} DESC NULLS LAST,",
+                    "{sort_count_distinct_cd1_cd2_asc_nulls_last_field:Identifier} ",
                     "ASC NULLS LAST\n",
                     "FORMAT JSON"
                 ),
@@ -2471,21 +2491,20 @@ mod test {
                         ("param_field_cd1".to_string(), "cd1".to_string()),
                         ("param_field_cd2".to_string(), "cd2".to_string()),
                         (
-                            "param_sort_metric_count_desc_nulls_first_field".to_string(),
-                            "metric_count".to_string(),
+                            "param_sort_count_desc_nulls_first_field".to_string(),
+                            "count".to_string(),
                         ),
                         (
-                            "param_sort_metric_sum_sum_asc_nulls_first_field".to_string(),
-                            "metric_sum_sum".to_string(),
+                            "param_sort_sum_sum_asc_nulls_first_field".to_string(),
+                            "sum_sum".to_string(),
                         ),
                         (
-                            "param_sort_metric_avg_avg_desc_nulls_last_field".to_string(),
-                            "metric_avg_avg".to_string(),
+                            "param_sort_avg_avg_desc_nulls_last_field".to_string(),
+                            "avg_avg".to_string(),
                         ),
                         (
-                            "param_sort_metric_count_distinct_cd1_cd2_asc_nulls_last_field"
-                                .to_string(),
-                            "metric_count_distinct_cd1_cd2".to_string(),
+                            "param_sort_count_distinct_cd1_cd2_asc_nulls_last_field".to_string(),
+                            "count_distinct_cd1_cd2".to_string(),
                         ),
                     ]
                     .into_iter(),
@@ -2509,7 +2528,7 @@ mod test {
         let query = Query::with_limit(vec![MetricOp::row_count()], 111);
 
         let sql = concat!(
-            "SELECT count() AS \"metric_count\"\n",
+            "SELECT count() AS \"count\"\n",
             "FROM {source_table_1:Identifier}\n",
             "LIMIT {limit_value:UInt32}\n",
             "FORMAT JSON"
@@ -2542,10 +2561,10 @@ mod test {
                 concat!(
                     "WITH\n",
                     "subquery_0 AS (\n",
-                    "SELECT count() AS \"metric_count\"\n",
+                    "SELECT count() AS \"count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     ")\n",
-                    "SELECT count() AS \"metric_count\"\n",
+                    "SELECT count() AS \"count\"\n",
                     "FROM {source_subquery_0:Identifier}\n",
                     "FORMAT JSON"
                 ),
@@ -2571,14 +2590,14 @@ mod test {
                 concat!(
                     "WITH\n",
                     "subquery_0 AS (\n",
-                    "SELECT count() AS \"metric_count\"\n",
+                    "SELECT count() AS \"count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "),\n",
                     "subquery_1 AS (\n",
-                    "SELECT count() AS \"metric_count\"\n",
+                    "SELECT count() AS \"count\"\n",
                     "FROM {source_subquery_0:Identifier}\n",
                     ")\n",
-                    "SELECT count() AS \"metric_count\"\n",
+                    "SELECT count() AS \"count\"\n",
                     "FROM {source_subquery_1:Identifier}\n",
                     "FORMAT JSON"
                 ),
@@ -2611,18 +2630,18 @@ mod test {
                 concat!(
                     "WITH\n",
                     "subquery_0 AS (\n",
-                    "SELECT count() AS \"metric_count\"\n",
+                    "SELECT count() AS \"count\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "),\n",
                     "subquery_1 AS (\n",
-                    "SELECT count() AS \"metric_count\"\n",
+                    "SELECT count() AS \"count\"\n",
                     "FROM {source_subquery_0:Identifier}\n",
                     "),\n",
                     "subquery_2 AS (\n",
-                    "SELECT count() AS \"metric_count\"\n",
+                    "SELECT count() AS \"count\"\n",
                     "FROM {source_subquery_1:Identifier}\n",
                     ")\n",
-                    "SELECT count() AS \"metric_count\"\n",
+                    "SELECT count() AS \"count\"\n",
                     "FROM {source_subquery_2:Identifier}\n",
                     "FORMAT JSON"
                 ),
@@ -2696,10 +2715,10 @@ mod test {
                         },
                     ],
                     vec![
-                        "metric_sum_sum_field",
+                        "sum_sum_field",
                         "custom_drilldown_name",
                         "custom_avg_name",
-                        "metric_count",
+                        "count",
                         "field_1",
                     ]
                     .iter()
@@ -2714,10 +2733,10 @@ mod test {
                 ]),
                 concat!(
                     "SELECT ",
-                    "sum({field_sum_field:Identifier}) AS \"metric_sum_sum_field\",",
+                    "sum({field_sum_field:Identifier}) AS \"sum_sum_field\",",
                     "{field_field_2:Identifier} AS \"custom_drilldown_name\",",
                     "avg({field_avg_field:Identifier}) AS \"custom_avg_name\",",
-                    "count() AS \"metric_count\",",
+                    "count() AS \"count\",",
                     "{field_field_1:Identifier} AS \"field_1\"\n",
                     "FROM {source_table_1:Identifier}\n",
                     "GROUP BY {field_field_1:Identifier},",

@@ -9,7 +9,7 @@ use common::{config::CommonConfig, logging::LoggingConfig};
 #[derive(Debug, Clone, Deserialize)]
 pub struct AzureDWConfig {
     pub ado_connection_string: String,
-    pub connection_pool_size: u32,
+    pub connection_pool_size: usize,
 }
 
 #[derive(Debug, Clone, Deserialize)]

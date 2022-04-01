@@ -9,14 +9,9 @@ use crate::query::*;
 const DEF_NAME_CAP: usize = 64;
 
 impl Metric {
-    /// Compute a metric's default name.
-    ///
-    /// Default name starts with `metric_` followed by the metric op's name, and
-    /// the list of fields separated by `_`.
     pub fn default_name(&self) -> String {
         let mut name = String::with_capacity(DEF_NAME_CAP);
 
-        name.push_str("metric_");
         name.push_str(self.op.name());
         if let MetricOp::Count {
             approximate,
@@ -43,9 +38,6 @@ impl Metric {
         name
     }
 
-    /// Get the metric's final name.
-    /// That is the user given name or, if metric has no user defined name,
-    /// it's `default_name`.
     pub fn final_name(&self) -> Cow<str> {
         if let Some(name) = &self.name {
             Cow::Borrowed(name.as_str())
@@ -166,7 +158,7 @@ impl MetricOp {
         MetricOpFields::new(self)
     }
 
-    /// Return a metric opertaion's type as a string.
+    /// Return a metric operation's type as a string.
     pub fn name(&self) -> &str {
         use MetricOp::*;
 
@@ -180,6 +172,8 @@ impl MetricOp {
             Nth { .. } => "nth",
             ArrayAgg { .. } => "array_agg",
             StringAgg { .. } => "string_agg",
+            Max { .. } => "max",
+            Min { .. } => "min",
         }
     }
 }
@@ -210,6 +204,8 @@ impl<'m> Iterator for MetricOpFields<'m> {
             } => fields.get(self.index).map(String::as_str),
 
             Avg { field }
+            | Max { field }
+            | Min { field }
             | Quantile { field, .. }
             | First { field, .. }
             | Last { field, .. }
@@ -248,50 +244,47 @@ pub mod test {
                 },
                 "test_name",
             ),
-            (
-                Metric::with_op(MetricOp::Sum { fields: vec![] }),
-                "metric_sum",
-            ),
+            (Metric::with_op(MetricOp::Sum { fields: vec![] }), "sum"),
             (
                 Metric::with_op(MetricOp::Sum {
                     fields: vec!["field_1".to_string(), "field_2".to_string()],
                 }),
-                "metric_sum_field_1_field_2",
+                "sum_field_1_field_2",
             ),
             (
                 Metric::with_op(MetricOp::Avg {
                     field: "test_field".to_string(),
                 }),
-                "metric_avg_test_field",
+                "avg_test_field",
             ),
             (
                 Metric::with_op(MetricOp::distinct_count(vec![
                     "field_1".to_string(),
                     "field_2".to_string(),
                 ])),
-                "metric_count_distinct_field_1_field_2",
+                "count_distinct_field_1_field_2",
             ),
-            (Metric::with_op(MetricOp::row_count()), "metric_count"),
+            (Metric::with_op(MetricOp::row_count()), "count"),
             (
                 Metric::with_op(MetricOp::Quantile {
                     field: "quantile_field".to_string(),
                     fraction: 1.0,
                 }),
-                "metric_quantile_quantile_field",
+                "quantile_quantile_field",
             ),
             (
                 Metric::with_op(MetricOp::First {
                     field: "best_field".to_string(),
                     sort: vec![],
                 }),
-                "metric_first_best_field",
+                "first_best_field",
             ),
             (
                 Metric::with_op(MetricOp::Last {
                     field: "field_for_last_test".to_string(),
                     sort: vec![],
                 }),
-                "metric_last_field_for_last_test",
+                "last_field_for_last_test",
             ),
             (
                 Metric::with_op(MetricOp::Nth {
@@ -299,21 +292,21 @@ pub mod test {
                     sort: vec![],
                     position: 10,
                 }),
-                "metric_nth_field_nth_test",
+                "nth_field_nth_test",
             ),
             (
                 Metric::with_op(MetricOp::ArrayAgg {
                     field: "agg_this_field".to_string(),
                     sort: vec![],
                 }),
-                "metric_array_agg_agg_this_field",
+                "array_agg_agg_this_field",
             ),
             (
                 Metric::with_op(MetricOp::StringAgg {
                     field: "field_to_string_agg".to_string(),
                     sort: vec![],
                 }),
-                "metric_string_agg_field_to_string_agg",
+                "string_agg_field_to_string_agg",
             ),
         ];
 

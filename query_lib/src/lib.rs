@@ -152,4 +152,19 @@ pub mod test_util {
             }
         }
     }
+
+    impl MetricOp {
+        pub fn row_count() -> Self {
+            MetricOp::Count {
+                approximate: false,
+                distinct_on: vec![],
+            }
+        }
+        pub fn distinct_count(fields: Vec<String>) -> Self {
+            MetricOp::Count {
+                approximate: false,
+                distinct_on: fields,
+            }
+        }
+    }
 }

@@ -21,13 +21,6 @@ mod util;
 
 use util::*;
 
-/// Query result key names.
-/// Also used to build the response sent back to the caller.
-mod res_key {
-    pub const DATA: &str = "data";
-    pub const TOTALS: &str = "totals";
-}
-
 #[derive(Debug)]
 pub struct Clickhouse {
     http: HTTPClient,
@@ -114,14 +107,18 @@ impl Clickhouse {
 /// irrelevant parts.
 fn process_result(main_query: &Query, mut result: JsonValue) -> Result<JsonValue> {
     // 1 for data, 1 for totals
-    let mut processed = json::object::Object::with_capacity(2);
+    let mut processed = json::object::Object::with_capacity(3);
 
-    let data = result[res_key::DATA].take();
+    let data = result["data"].take();
 
-    processed.insert(res_key::DATA, data);
+    processed.insert("row_count", data.len().into());
+    processed.insert("rows", data);
 
+    // XXX: if no data, this returns an empty object. should return a rows: [], etc.
+
+    // XXX: should also return only a "totals" field if there's no drilldown
     if main_query.totals {
-        let mut totals = result[res_key::TOTALS].take();
+        let mut totals = result["totals"].take();
 
         // remove drilldown fields from totals
         for drilldown in main_query.drilldown.iter() {
@@ -130,7 +127,7 @@ fn process_result(main_query: &Query, mut result: JsonValue) -> Result<JsonValue
             totals.remove(name);
         }
 
-        processed.insert(res_key::TOTALS, totals);
+        processed.insert("totals", totals);
     }
 
     Ok(processed.into())

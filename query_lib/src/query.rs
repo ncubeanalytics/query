@@ -46,6 +46,12 @@ pub enum MetricOp {
     Avg {
         field: String,
     },
+    Max {
+        field: String,
+    },
+    Min {
+        field: String,
+    },
     Count {
         #[serde(default)]
         approximate: bool, // could consider making this true as default, or as a config option
@@ -82,21 +88,6 @@ pub enum MetricOp {
         #[serde(default)]
         sort: Vec<Sort>,
     },
-}
-
-impl MetricOp {
-    pub fn row_count() -> Self {
-        MetricOp::Count {
-            approximate: false,
-            distinct_on: vec![],
-        }
-    }
-    pub fn distinct_count(fields: Vec<String>) -> Self {
-        MetricOp::Count {
-            approximate: false,
-            distinct_on: fields,
-        }
-    }
 }
 
 #[derive(Debug, Deserialize, Serialize)]
