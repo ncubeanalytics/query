@@ -24,7 +24,7 @@ pub use error::AzureDWError;
 use error::Result;
 use pool::{create_pool, Pool, PooledClient};
 
-const EXPECTED_NUMBER_OF_JSON_ROWS: usize = 32;
+const DEFAULT_NUMBER_OF_JSON_ROWS: usize = 32;
 
 pub struct AzureDW {
     pool: Pool,
@@ -47,7 +47,8 @@ impl Olap for AzureDW {
     ) -> crate::error::Result<JsonValue> {
         debug!("Building SQL query...");
 
-        //give a unique name to avoid collission with user supplied columns
+        // give a unique name to avoid collision with user supplied columns
+        // XXX: replace with a simple appending of _
         let totals_column_identifier = "is_totals_".to_owned() + &random_string(7);
         let sql = sql_builder::build_sql(extended_queries, table, &totals_column_identifier);
         debug!("Built SQL query\n{}", sql);
@@ -81,11 +82,12 @@ impl Olap for AzureDW {
         )
         .await?;
 
-        let mut json_response = JsonValue::Object(json::object::Object::with_capacity(2));
+        let mut json_response = JsonValue::Object(json::object::Object::with_capacity(3));
         if !totals_json.is_empty() {
             json_response["totals"] = totals_json;
         }
         if !rows_json.is_empty() {
+            json_response["row_count"] = rows_json.len().into();
             json_response["rows"] = rows_json;
         }
 
@@ -131,8 +133,8 @@ async fn row_stream_to_json_array(
     mut row_stream: BoxStream<'_, tiberius::Result<Row>>,
     totals_column_identifier: Option<&str>,
 ) -> Result<(JsonValue, JsonValue)> {
-    let mut rows_data = JsonValue::Array(Vec::with_capacity(EXPECTED_NUMBER_OF_JSON_ROWS));
-    let mut totals = JsonValue::new_object();
+    let mut rows_data = JsonValue::Array(Vec::with_capacity(DEFAULT_NUMBER_OF_JSON_ROWS));
+    let mut totals = JsonValue::Object(json::object::Object::with_capacity(1));
     let totals_column_index = match totals_column_identifier {
         Some(s) => cols.iter().position(|c| c.0 == s),
         None => None,

@@ -8,13 +8,6 @@ pub fn build_sql(
     table: &str,
     totals_column_identifier: &str,
 ) -> String {
-    //     let sql = r#"
-    // SELECT count(*) as "count", event_category
-    // FROM eshare_audit_log
-    // GROUP BY event_category
-    // ORDER BY 2
-    // "#;
-    //     sql
     QueryBuilder::build(extended_queries, table, totals_column_identifier)
 }
 
@@ -292,6 +285,7 @@ impl QueryBuilder {
 
                 self.sql.push_str(")(");
                 self.sql.push_str(field);
+                unimplemented!()
             }
 
             First { .. } | Last { .. } | Nth { .. } | ArrayAgg { .. } | StringAgg { .. } => {
