@@ -90,21 +90,6 @@ pub enum MetricOp {
     },
 }
 
-impl MetricOp {
-    pub fn row_count() -> Self {
-        MetricOp::Count {
-            approximate: false,
-            distinct_on: vec![],
-        }
-    }
-    pub fn distinct_count(fields: Vec<String>) -> Self {
-        MetricOp::Count {
-            approximate: false,
-            distinct_on: fields,
-        }
-    }
-}
-
 #[derive(Debug, Deserialize, Serialize)]
 #[cfg_attr(test, derive(PartialEq))]
 pub struct Sort {
