@@ -243,6 +243,16 @@ impl QueryBuilder {
                 self.sql.push_str(field);
             }
 
+            Max { field } => {
+                self.add_agg_fn_name(metric, "max", false, source_fields);
+                self.sql.push_str(field);
+            }
+
+            Min { field } => {
+                self.add_agg_fn_name(metric, "min", false, source_fields);
+                self.sql.push_str(field);
+            }
+
             Count {
                 approximate,
                 distinct_on,

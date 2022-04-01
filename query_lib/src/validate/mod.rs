@@ -345,6 +345,20 @@ fn validate_metrics(
                 DataType::Number
             }
 
+            MetricOp::Max { field } | MetricOp::Min { field } => {
+                match source_fields.fields.get(field.as_str()) {
+                    Some(dt) => *dt,
+                    None => {
+                        errs.push(ValidationError::metric_field_not_found(
+                            metric_name.as_ref(),
+                            field,
+                            source_fields.kind,
+                        ));
+                        continue;
+                    }
+                }
+            }
+
             MetricOp::Count { distinct_on, .. } => {
                 // all fields must exist in source
                 for field in distinct_on.iter() {

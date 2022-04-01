@@ -180,6 +180,8 @@ impl MetricOp {
             Nth { .. } => "nth",
             ArrayAgg { .. } => "array_agg",
             StringAgg { .. } => "string_agg",
+            Max { .. } => "max",
+            Min { .. } => "min",
         }
     }
 }
@@ -210,6 +212,8 @@ impl<'m> Iterator for MetricOpFields<'m> {
             } => fields.get(self.index).map(String::as_str),
 
             Avg { field }
+            | Max { field }
+            | Min { field }
             | Quantile { field, .. }
             | First { field, .. }
             | Last { field, .. }

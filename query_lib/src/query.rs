@@ -46,6 +46,12 @@ pub enum MetricOp {
     Avg {
         field: String,
     },
+    Max {
+        field: String,
+    },
+    Min {
+        field: String,
+    },
     Count {
         #[serde(default)]
         approximate: bool, // could consider making this true as default, or as a config option

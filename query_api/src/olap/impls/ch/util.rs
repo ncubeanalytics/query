@@ -255,6 +255,26 @@ impl ClickhouseQuery {
                 );
             }
 
+            Max { field } => {
+                self.add_agg_fn_name(metric, "max");
+                self.add_param(
+                    &Self::field_name(field),
+                    field.clone(),
+                    ClickhouseDataType::Identifier,
+                    None,
+                );
+            }
+
+            Min { field } => {
+                self.add_agg_fn_name(metric, "min");
+                self.add_param(
+                    &Self::field_name(field),
+                    field.clone(),
+                    ClickhouseDataType::Identifier,
+                    None,
+                );
+            }
+
             Count {
                 approximate: _, // XXX: implement
                 distinct_on,
