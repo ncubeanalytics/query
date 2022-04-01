@@ -15,6 +15,7 @@ use warp::{
 
 use lib::validate::error::ValidationError;
 
+use crate::olap::impls::adw::AzureDWError;
 use crate::{config::Config, core::Core, error::Error, olap::Olap};
 
 const TENANT_HEADER: &str = "X-Tenant-Id";
@@ -135,6 +136,12 @@ impl ApiErrors<ApiError> {
             errors: vec![ApiError::internal()],
         }
     }
+
+    fn unavailable() -> ApiErrors<ApiError> {
+        ApiErrors {
+            errors: vec![ApiError::unavailable()],
+        }
+    }
 }
 
 impl<E> From<E> for ApiErrors<ApiError>
@@ -181,6 +188,12 @@ impl ApiError {
             description: "Internal server error".to_string(),
         }
     }
+    fn unavailable() -> ApiError {
+        ApiError {
+            error: "service_unavailable",
+            description: "Service unavailable".to_string(),
+        }
+    }
 }
 
 impl From<&SerdeJsonError> for ApiError {
@@ -213,6 +226,19 @@ async fn handle_error(err: Rejection) -> Result<WithStatus<Json>, Rejection> {
             ),
             // serde is used to deserialize user queries
             Error::SerdeJSON(err) => (StatusCode::BAD_REQUEST, reply::json(&ApiErrors::from(err))),
+            Error::AzureDWError(err) => {
+                error!(%err, "Encountered Azure DW error");
+                match err {
+                    AzureDWError::ServerUnavailable(_) => (
+                        StatusCode::SERVICE_UNAVAILABLE,
+                        reply::json(&ApiErrors::unavailable()),
+                    ),
+                    _ => (
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        reply::json(&ApiErrors::internal()),
+                    ),
+                }
+            }
 
             Error::Config(_)
             | Error::Logging(_)
@@ -223,10 +249,8 @@ async fn handle_error(err: Rejection) -> Result<WithStatus<Json>, Rejection> {
             | Error::ClickhouseHttp { .. }
             | Error::Reqwest(_)
             | Error::BadClickhouseHttpQuery { .. }
-            | Error::AzureDWError(_)
             | Error::NoExtendedMainQuery => {
                 error!(%err, "Encountered internal error");
-
                 (
                     StatusCode::INTERNAL_SERVER_ERROR,
                     reply::json(&ApiErrors::internal()),
