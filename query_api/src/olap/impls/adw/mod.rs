@@ -1,6 +1,6 @@
 //! OLAP interface implementation for AzureDW.
 use async_trait::async_trait;
-use bb8::PooledConnection;
+use deadpool::managed::PoolConfig;
 use futures::stream::BoxStream;
 use futures::stream::StreamExt;
 use json::JsonValue;
@@ -17,15 +17,17 @@ use tiberius::FromSqlOwned;
 use tiberius::{ColumnData, Row};
 
 mod error;
+mod pool;
 mod sql_builder;
 
 pub use error::AzureDWError;
 use error::Result;
+use pool::{create_pool, Pool, PooledClient};
 
 const EXPECTED_NUMBER_OF_JSON_ROWS: usize = 32;
 
 pub struct AzureDW {
-    pool: bb8::Pool<bb8_tiberius::ConnectionManager>,
+    pool: Pool,
 }
 
 fn random_string(len: usize) -> String {
@@ -92,22 +94,19 @@ impl Olap for AzureDW {
 }
 
 impl AzureDW {
-    pub fn new(ado_connection_string: &str, pool_size: u32) -> Result<AzureDW> {
-        let mgr = bb8_tiberius::ConnectionManager::build(ado_connection_string)?;
-        let pool = bb8::Pool::builder()
-            .max_size(pool_size)
-            .build_unchecked(mgr);
-
+    pub fn new(ado_connection_string: &str, pool_size: usize) -> Result<AzureDW> {
+        let pool = create_pool(ado_connection_string, PoolConfig::new(pool_size));
         Ok(AzureDW { pool })
     }
 
-    pub async fn client(&self) -> Result<PooledConnection<'_, bb8_tiberius::ConnectionManager>> {
+    pub async fn client(&self) -> Result<PooledClient> {
         Ok(self.pool.get().await?)
     }
 }
 
+/// Returns a list of column names and a stream of rows.
 async fn query<'a>(
-    client: &'a mut PooledConnection<'_, bb8_tiberius::ConnectionManager>,
+    client: &'a mut PooledClient,
     sql: &str,
 ) -> Result<(Vec<String>, BoxStream<'a, tiberius::Result<Row>>)> {
     let mut query_stream = client.simple_query(sql).await?;
