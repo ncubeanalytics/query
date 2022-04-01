@@ -209,7 +209,7 @@ impl QueryBuilder {
         }
 
         for column in columns {
-            self.sql.push(',');
+            self.sql.push_str(", ");
             self.add_column(column, &extended_query.source_fields);
         }
     }
@@ -231,7 +231,7 @@ impl QueryBuilder {
         }
 
         for metric in metrics {
-            self.sql.push(',');
+            self.sql.push_str(", ");
             self.add_metric(metric, source_fields);
         }
     }
@@ -250,29 +250,36 @@ impl QueryBuilder {
                 self.sql.push_str(field);
             }
 
-            CountDistinct { fields } => {
-                self.add_agg_fn_name(metric, "count_big", true, source_fields);
-                if fields.len() == 1 {
-                    self.add_metric_fields(fields, ',');
+            Count {
+                approximate,
+                distinct_on,
+            } => {
+                if distinct_on.is_empty() {
+                    self.add_agg_fn_name(metric, "count_big", false, source_fields);
+                    // without filters: count(*)
+                    // with filters: count(case when *filters* then 1 end)
+                    self.sql
+                        .push(if metric.filters.is_empty() { '*' } else { '1' });
                 } else {
-                    // T-SQL does not support count(distinct col1, col2)
-                    // so turn this into a count(distinct concat(col1, col2)) to
-                    // count the unique combinations of the concatenated strings
-                    // FIXME: should do the concatenation only if at least 1 column is not null
-                    // to avoid counting the null item
-                    // so temporarily add an extra filter col1 IS NOT NULL OR col2 IS NOT NULL
-                    self.sql.push_str("CONCAT(");
-                    self.add_metric_fields(fields, ',');
-                    self.sql.push(')');
+                    if *approximate {
+                        self.add_agg_fn_name(metric, "approx_count_distinct", false, source_fields);
+                    } else {
+                        self.add_agg_fn_name(metric, "count_big", true, source_fields);
+                    }
+                    if distinct_on.len() == 1 {
+                        self.add_metric_fields(distinct_on, ',');
+                    } else {
+                        // T-SQL does not support count(distinct col1, col2)
+                        // so turn this into a count(distinct concat(col1, col2)) to
+                        // count the unique combinations of the concatenated strings
+                        // FIXME: should do the concatenation only if at least 1 column is not null
+                        // to avoid counting the null item
+                        // so temporarily add an extra filter col1 IS NOT NULL OR col2 IS NOT NULL
+                        self.sql.push_str("CONCAT(");
+                        self.add_metric_fields(distinct_on, ',');
+                        self.sql.push(')');
+                    }
                 }
-            }
-
-            RowCount => {
-                self.add_agg_fn_name(metric, "count_big", false, source_fields);
-                // without filters: count(*)
-                // with filters: count(case when *filters* then 1 end)
-                self.sql
-                    .push(if metric.filters.is_empty() { '*' } else { '1' });
             }
 
             Quantile { field, fraction } => {
@@ -367,7 +374,7 @@ impl QueryBuilder {
         }
 
         for drilldown in drilldowns {
-            self.sql.push(',');
+            self.sql.push_str(", ");
             self.add_drilldown_select(drilldown);
         }
     }
@@ -389,7 +396,7 @@ impl QueryBuilder {
         }
 
         for drilldown in drilldowns {
-            self.sql.push(',');
+            self.sql.push_str(", ");
             self.sql.push_str(&drilldown.field);
         }
     }
@@ -584,8 +591,7 @@ impl QueryBuilder {
         }
 
         for item in sort {
-            self.sql.push(',');
-
+            self.sql.push_str(", ");
             self.add_sort(item);
         }
     }

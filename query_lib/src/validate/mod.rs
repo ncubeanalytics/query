@@ -345,13 +345,9 @@ fn validate_metrics(
                 DataType::Number
             }
 
-            MetricOp::CountDistinct { fields } => {
-                if fields.is_empty() {
-                    errs.push(ValidationError::metric_no_fields(metric_name.as_ref()));
-                }
-
+            MetricOp::Count { distinct_on, .. } => {
                 // all fields must exist in source
-                for field in fields.iter() {
+                for field in distinct_on.iter() {
                     if !source_fields.fields.contains_key(field.as_str()) {
                         errs.push(ValidationError::metric_field_not_found(
                             metric_name.as_ref(),
@@ -373,8 +369,6 @@ fn validate_metrics(
 
                 DataType::Number
             }
-
-            MetricOp::RowCount => DataType::Number,
 
             MetricOp::Quantile { field, fraction } => {
                 // fraction must be in [0.0, 1.0]
@@ -746,11 +740,6 @@ mod test {
                             filters: vec![],
                         },
                         Metric {
-                            name: Some("count_distinct_no_fields".to_string()),
-                            op: MetricOp::CountDistinct { fields: vec![] },
-                            filters: vec![],
-                        },
-                        Metric {
                             name: Some("first_not_impl".to_string()),
                             op: MetricOp::First {
                                 field: "test".to_string(),
@@ -809,22 +798,22 @@ mod test {
                         },
                         Metric {
                             name: Some("metric_with_metric_duplicate".to_string()),
-                            op: MetricOp::RowCount,
+                            op: MetricOp::row_count(),
                             filters: vec![],
                         },
                         Metric {
                             name: Some("metric_with_metric_duplicate".to_string()),
-                            op: MetricOp::RowCount,
+                            op: MetricOp::row_count(),
                             filters: vec![],
                         },
                         Metric {
                             name: Some("metric_with_drilldown_duplicate".to_string()),
-                            op: MetricOp::RowCount,
+                            op: MetricOp::row_count(),
                             filters: vec![],
                         },
                         Metric {
                             name: Some("with_filter_errors".to_string()),
-                            op: MetricOp::RowCount,
+                            op: MetricOp::row_count(),
                             filters: vec![Filter {
                                 field: Some("metric_filter_field_not_found".to_string()),
                                 kind: FilterKind::Equal(1.into()),
@@ -833,7 +822,7 @@ mod test {
                         },
                         Metric {
                             name: Some("valid_for_duplicate_sort".to_string()),
-                            op: MetricOp::RowCount,
+                            op: MetricOp::row_count(),
                             filters: vec![],
                         },
                     ],
@@ -1020,7 +1009,6 @@ mod test {
                         DataType::Text,
                     ),
                     ValidationError::metric_no_fields("sum_no_fields"),
-                    ValidationError::metric_no_fields("count_distinct_no_fields"),
                     ValidationError::metric_op_not_implemented("first_not_impl", "first"),
                     ValidationError::metric_op_not_implemented("last_not_impl", "last"),
                     ValidationError::metric_op_not_implemented("nth_not_impl", "nth"),
@@ -1152,10 +1140,12 @@ mod test {
             // minimal nested query
             (
                 Query {
-                    source: Some(Box::new(Query::with_metric_ops(vec![MetricOp::RowCount]))),
+                    source: Some(Box::new(Query::with_metric_ops(
+                        vec![MetricOp::row_count()],
+                    ))),
                     metrics: vec![Metric {
                         name: None,
-                        op: MetricOp::RowCount,
+                        op: MetricOp::row_count(),
                         filters: vec![],
                     }],
                     drilldown: vec![],
@@ -1206,7 +1196,7 @@ mod test {
                         },
                         Metric {
                             name: Some("with_valid_filters".to_string()),
-                            op: MetricOp::RowCount,
+                            op: MetricOp::row_count(),
                             filters: vec![
                                 Filter {
                                     field: Some("text_field".to_string()),
@@ -1402,9 +1392,7 @@ mod test {
                             },
                             Metric {
                                 name: Some("text_2_count_distinct".to_string()),
-                                op: MetricOp::CountDistinct {
-                                    fields: vec!["text_2_drilldown".to_string()],
-                                },
+                                op: MetricOp::distinct_count(vec!["text_2_drilldown".to_string()]),
                                 filters: vec![],
                             },
                         ],

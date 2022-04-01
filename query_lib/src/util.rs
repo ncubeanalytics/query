@@ -18,6 +18,18 @@ impl Metric {
 
         name.push_str("metric_");
         name.push_str(self.op.name());
+        if let MetricOp::Count {
+            approximate,
+            distinct_on,
+        } = &self.op
+        {
+            if !distinct_on.is_empty() {
+                name.push_str("_distinct");
+                if *approximate {
+                    name.push_str("_approx");
+                }
+            }
+        }
         name.push('_');
 
         for field in self.op.fields() {
@@ -161,8 +173,7 @@ impl MetricOp {
         match self {
             Sum { .. } => "sum",
             Avg { .. } => "avg",
-            CountDistinct { .. } => "count_distinct",
-            RowCount => "row_count",
+            Count { .. } => "count",
             Quantile { .. } => "quantile",
             First { .. } => "first",
             Last { .. } => "last",
@@ -192,7 +203,11 @@ impl<'m> Iterator for MetricOpFields<'m> {
         use MetricOp::*;
 
         let item = match self.op {
-            Sum { fields } | CountDistinct { fields } => fields.get(self.index).map(String::as_str),
+            Sum { fields }
+            | Count {
+                distinct_on: fields,
+                ..
+            } => fields.get(self.index).map(String::as_str),
 
             Avg { field }
             | Quantile { field, .. }
@@ -208,8 +223,6 @@ impl<'m> Iterator for MetricOpFields<'m> {
                     None
                 }
             }
-
-            RowCount => None,
         };
 
         if item != None {
@@ -230,7 +243,7 @@ pub mod test {
             (
                 Metric {
                     name: Some("test_name".to_string()),
-                    op: MetricOp::RowCount,
+                    op: MetricOp::row_count(),
                     filters: vec![],
                 },
                 "test_name",
@@ -252,12 +265,13 @@ pub mod test {
                 "metric_avg_test_field",
             ),
             (
-                Metric::with_op(MetricOp::CountDistinct {
-                    fields: vec!["field_1".to_string(), "field_2".to_string()],
-                }),
+                Metric::with_op(MetricOp::distinct_count(vec![
+                    "field_1".to_string(),
+                    "field_2".to_string(),
+                ])),
                 "metric_count_distinct_field_1_field_2",
             ),
-            (Metric::with_op(MetricOp::RowCount), "metric_row_count"),
+            (Metric::with_op(MetricOp::row_count()), "metric_count"),
             (
                 Metric::with_op(MetricOp::Quantile {
                     field: "quantile_field".to_string(),
@@ -328,7 +342,7 @@ pub mod test {
         ];
 
         for (drilldown, name) in cases.iter() {
-            assert_eq!(drilldown.final_name().as_ref(), *name);
+            assert_eq!(drilldown.final_name(), *name);
         }
     }
 
