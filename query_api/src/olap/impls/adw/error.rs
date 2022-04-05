@@ -54,13 +54,21 @@ impl From<std::io::Error> for AzureDWError {
     }
 }
 
+mod mssqlerror {
+    pub const SESSION_IS_IN_KILL_STATE: u32 = 596;
+    pub const CANNOT_CONNECT_TO_PAUSED_DATABASE: u32 = 40892;
+
+    pub const SERVER_UNAVAILABLE_ERRORS: [u32; 2] =
+        [SESSION_IS_IN_KILL_STATE, CANNOT_CONNECT_TO_PAUSED_DATABASE];
+}
+
 impl From<tiberius::error::Error> for AzureDWError {
     fn from(e: tiberius::error::Error) -> AzureDWError {
         match e {
             // if the error is a Server error we can read its code and specialize the error
             // https://docs.microsoft.com/en-us/sql/relational-databases/errors-events/database-engine-events-and-errors
             tiberius::error::Error::Server(token_error)
-                if token_error.code() == 596 || token_error.code() == 40892 =>
+                if mssqlerror::SERVER_UNAVAILABLE_ERRORS.contains(&token_error.code()) =>
             {
                 Self::ServerUnavailable(token_error)
             }

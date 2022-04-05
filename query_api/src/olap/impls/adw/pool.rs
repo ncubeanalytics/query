@@ -3,6 +3,7 @@ use deadpool::{managed, Runtime};
 use tiberius::{Client, Config};
 use tokio::net::TcpStream;
 use tokio_util::compat::{Compat, TokioAsyncWriteCompatExt};
+use tracing::debug;
 
 async fn tcp_connect(addr: String) -> std::io::Result<TcpStream> {
     let tcp = TcpStream::connect(addr).await?;
@@ -45,6 +46,7 @@ impl managed::Manager for Manager {
     type Error = tiberius::error::Error;
 
     async fn create(&self) -> std::result::Result<Self::Type, Self::Error> {
+        debug!("Creating a new connection...");
         client(&self.ado_connection_string).await
     }
 
@@ -57,10 +59,15 @@ impl managed::Manager for Manager {
         // https://stackoverflow.com/questions/69271738/does-sqlalchemy-reset-the-database-session-between-sqlalchemy-sessions-from-the
         // we don't use transactions at all
         // could revisit this if the SQL commands we send change
-        // the only sensible thing to do here is to check if the connection is active
+        // a sensible thing to do here is to check if the connection is active
         // tiberius does not support checking if the connection is active
+        // so the only option left is to fire the simplest query "SELECT 1" and re-use the connection
+        // if it responds
         match client.simple_query("SELECT 1").await {
-            Ok(_) => Ok(()),
+            Ok(_) => {
+                debug!("Re-using a connection from the pool");
+                Ok(())
+            }
             Err(e) => Err(managed::RecycleError::Backend(e)),
         }
     }
