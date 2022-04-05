@@ -56,30 +56,16 @@ impl From<std::io::Error> for AzureDWError {
 
 impl From<tiberius::error::Error> for AzureDWError {
     fn from(e: tiberius::error::Error) -> AzureDWError {
-        let mut is_server_unavailable = false;
-        if let tiberius::error::Error::Server(ref token_error) = e {
-            if token_error.code() == 596 || token_error.code() == 40892 {
-                is_server_unavailable = true;
-            }
-        }
-        if is_server_unavailable {
-            if let tiberius::error::Error::Server(token_error) = e {
+        match e {
+            // if the error is a Server error we can read its code and specialize the error
+            // https://docs.microsoft.com/en-us/sql/relational-databases/errors-events/database-engine-events-and-errors
+            tiberius::error::Error::Server(token_error)
+                if token_error.code() == 596 || token_error.code() == 40892 =>
+            {
                 Self::ServerUnavailable(token_error)
-            } else {
-                unreachable!()
             }
-        } else {
-            Self::QueryOrServer(QueryOrServerError::Tiberius(e))
+            _ => Self::QueryOrServer(QueryOrServerError::Tiberius(e)),
         }
-        // match e {
-        //     // if the error is a Server error we can read its code and specialize the error
-        //     // https://docs.microsoft.com/en-us/sql/relational-databases/errors-events/database-engine-events-and-errors
-        //     tiberius::error::Error::Server(token_error) => match token_error.code() {
-        //         596 | 40892 => Self::ServerUnavailable(token_error),
-        //         _ => Self::QueryOrServer(QueryOrServerError::Tiberius(e)),
-        //     },
-        //     _ => Self::QueryOrServer(QueryOrServerError::Tiberius(e)),
-        // }
     }
 }
 
