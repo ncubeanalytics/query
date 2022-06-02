@@ -1,0 +1,337 @@
+openapi: "3.0.0"
+info:
+  title: "N-cube Query API"
+  version: "1"
+servers:
+  - url: http://localhost:8089
+    description: Default dev server
+paths:
+  /query/{schema_id}:
+    post:
+      summary: Perform a query against a schema
+      parameters:
+        - name: schema_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QueryRequest'
+      responses:
+        "200":
+          description: "Successful query result"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueryResult'
+        "400":
+          description: "Invalid query"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        "404":
+          description: "The requested schema was not found"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        "500":
+          description: "Service error"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        "503":
+          description: "Service unavailable"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+components:
+  schemas:
+    Error:
+      type: object
+      properties:
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              error:
+                type: string
+              description:
+                type: string
+    QueryResult:
+      type: object
+      properties:
+        totals:
+          type: object
+        row_count:
+          type: integer
+          minimum: 0
+        rows:
+          type: array
+          items:
+            type: object
+    QueryRequest:
+      type: object
+      properties:
+        metrics:
+          type: array
+          items:
+            $ref: '#/components/schemas/Metric'
+        fields:
+          type: array
+          items:
+            $ref: '#/components/schemas/Field'
+        filters:
+          type: array
+          items:
+            $ref: '#/components/schemas/Filter'
+        source:
+          $ref: '#/components/schemas/QueryRequest'
+        sort:
+          $ref: '#/components/schemas/Sort'
+        columns:
+          type: array
+          items:
+            type: string
+        limit:
+          type: integer
+          default: null
+        totals:
+          type: boolean
+          default: false
+    Field:
+      oneOf:
+        - type: object
+          properties:
+            field:
+              type: string
+            name:
+              type: string
+        - type: string
+    BaseMetric:
+      type: object
+      properties:
+        name:
+          type: string
+        filters:
+          type: array
+          items:
+            $ref: '#/components/schemas/Filter'
+    SingleFieldMetricPart:
+      type: object
+      properties:
+        field:
+          type: string
+    SeveralFieldsMetricPart:
+      type: object
+      properties:
+        fields:
+          type: array
+          items:
+            type: string
+    SortedFieldsMetricPart:
+      type: object
+      properties:
+        sort:
+          $ref: '#/components/schemas/Sort'
+    Avg:
+      allOf:
+        - $ref: '#/components/schemas/BaseMetric'
+        - $ref: '#/components/schemas/SingleFieldMetricPart'
+        - type: object
+          properties:
+            op:
+              type: string
+              enum: [avg]
+    Max:
+      allOf:
+        - $ref: '#/components/schemas/BaseMetric'
+        - $ref: '#/components/schemas/SingleFieldMetricPart'
+        - type: object
+          properties:
+            op:
+              type: string
+              enum: [max]
+    Min:
+      allOf:
+        - $ref: '#/components/schemas/BaseMetric'
+        - $ref: '#/components/schemas/SingleFieldMetricPart'
+        - type: object
+          properties:
+            op:
+              type: string
+              enum: [min]
+    Sum:
+      allOf:
+        - $ref: '#/components/schemas/BaseMetric'
+        - $ref: '#/components/schemas/SeveralFieldsMetricPart'
+        - type: object
+          properties:
+            op:
+              type: string
+              enum: [sum]
+    Count:
+      allOf:
+        - $ref: '#/components/schemas/BaseMetric'
+        - type: object
+          properties:
+            op:
+              type: string
+              enum: [count]
+            approximate:
+              type: boolean
+              default: false
+            distinct_on:
+              type: array
+              items:
+                type: string
+    First:
+      allOf:
+        - $ref: '#/components/schemas/BaseMetric'
+        - $ref: '#/components/schemas/SingleFieldMetricPart'
+        - $ref: '#/components/schemas/SortedFieldsMetricPart'
+        - type: object
+          properties:
+            op:
+              type: string
+              enum: [first]
+    Last:
+      allOf:
+        - $ref: '#/components/schemas/BaseMetric'
+        - $ref: '#/components/schemas/SingleFieldMetricPart'
+        - $ref: '#/components/schemas/SortedFieldsMetricPart'
+        - type: object
+          properties:
+            op:
+              type: string
+              enum: [last]
+    ArrayAgg:
+      allOf:
+        - $ref: '#/components/schemas/BaseMetric'
+        - $ref: '#/components/schemas/SingleFieldMetricPart'
+        - $ref: '#/components/schemas/SortedFieldsMetricPart'
+        - type: object
+          properties:
+            op:
+              type: string
+              enum: [array_agg]
+    StringAgg:
+      allOf:
+        - $ref: '#/components/schemas/BaseMetric'
+        - $ref: '#/components/schemas/SingleFieldMetricPart'
+        - $ref: '#/components/schemas/SortedFieldsMetricPart'
+        - type: object
+          properties:
+            op:
+              type: string
+              enum: [string_agg]
+            separator:
+              type: string
+    Nth:
+      allOf:
+        - $ref: '#/components/schemas/BaseMetric'
+        - $ref: '#/components/schemas/SingleFieldMetricPart'
+        - $ref: '#/components/schemas/SortedFieldsMetricPart'
+        - type: object
+          properties:
+            op:
+              type: string
+              enum: [nth]
+            position:
+              type: integer
+              minimum: 1
+    Quantile:
+      allOf:
+        - $ref: '#/components/schemas/BaseMetric'
+        - $ref: '#/components/schemas/SingleFieldMetricPart'
+        - type: object
+          properties:
+            op:
+              type: string
+              enum: [quantile]
+            fraction:
+              type: number
+    Metric:
+      oneOf:
+        - $ref: '#/components/schemas/Avg'
+        - $ref: '#/components/schemas/Max'
+        - $ref: '#/components/schemas/Min'
+        - $ref: '#/components/schemas/Sum'
+        - $ref: '#/components/schemas/Count'
+        - $ref: '#/components/schemas/First'
+        - $ref: '#/components/schemas/Last'
+        - $ref: '#/components/schemas/ArrayAgg'
+        - $ref: '#/components/schemas/StringAgg'
+        - $ref: '#/components/schemas/Nth'
+        - $ref: '#/components/schemas/Quantile'
+    Filter:
+      type: object
+      properties:
+        negate:
+          type: boolean
+          default: false
+      oneOf:
+        - properties:
+            and:
+              $ref: '#/components/schemas/FilterCombination'
+        - properties:
+            or:
+              $ref: '#/components/schemas/FilterCombination'
+        - allOf:
+            - properties:
+                field:
+                  type: string
+            - oneOf:
+                - properties:
+                    equal: {$ref: '#/components/schemas/FilterValue'}
+                - properties:
+                    in: {$ref: '#/components/schemas/FilterValue'}
+                - properties:
+                    lt: {$ref: '#/components/schemas/FilterValue'}
+                - properties:
+                    lte: {$ref: '#/components/schemas/FilterValue'}
+                - properties:
+                    gt: {$ref: '#/components/schemas/FilterValue'}
+                - properties:
+                    gte: {$ref: '#/components/schemas/FilterValue'}
+                - properties:
+                    range:
+                      type: array
+                      minItems: 2
+                      maxItems: 2
+                      items: {$ref: '#/components/schemas/FilterValue'}
+    FilterValue:
+      allOf:
+        - nullable: true
+        - oneOf:
+          - type: string
+          - type: number
+          - type: boolean
+    FilterCombination:
+      type: array
+      items:
+        $ref: '#/components/schemas/Filter'
+    Sort:
+      type: array
+      items:
+        $ref: '#/components/schemas/SortItem'
+    SortItem:
+      type: object
+      properties:
+        field:
+          type: string
+        direction:
+          type: string
+          enum: [ asc, desc ]
+          default: asc
+        nulls:
+          type: string
+          enum: [ first, last ]
+          default: last
