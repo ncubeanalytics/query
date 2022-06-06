@@ -541,6 +541,10 @@ impl QueryBuilder {
                     self.sql.push_str(&Self::value_string(high_value));
                 }
             }
+
+            FilterKind::StartsWith(s) => self.add_string_like_filter(filter, &s, false),
+
+            FilterKind::Contains(s) => self.add_string_like_filter(filter, &s, true),
         }
     }
 
@@ -560,6 +564,31 @@ impl QueryBuilder {
             self.sql.push_str(comparator);
             self.sql.push(' ');
             self.sql.push_str(&Self::value_string(value));
+        }
+    }
+
+    fn add_string_like_filter(&mut self, filter: &Filter, value: &str, contains: bool) {
+        if let Some(field) = &filter.field {
+            self.sql.push_str(field);
+            self.sql.push(' ');
+            if filter.negate {
+                self.sql.push_str("NOT ");
+            }
+            self.sql.push_str("LIKE ");
+            self.sql.push('\'');
+            if contains {
+                self.sql.push('%');
+            }
+            // escape any %, _, and [ in the string by enclosing with []
+            // https://docs.microsoft.com/en-us/sql/t-sql/language-elements/like-transact-sql?view=sql-server-ver16#using-wildcard-characters-as-literals
+            self.sql.push_str(
+                &(value
+                    .to_owned()
+                    .replace("[", "[[]")
+                    .replace("%", "[%]")
+                    .replace("_", "[_]")),
+            );
+            self.sql.push_str("%'");
         }
     }
 
@@ -630,7 +659,6 @@ impl QueryBuilder {
     fn add_from(&mut self, source_name: &str) {
         self.sql.push_str("\nFROM ");
         self.sql.push_str(source_name); //XXX: quote it?
-        self.sql.push(' ');
     }
 
     fn subquery_name(&mut self) -> String {
@@ -695,3 +723,6 @@ impl<'c> From<&'c Metric> for Column<'c> {
         Column::Metric(metric)
     }
 }
+
+#[cfg(test)]
+mod test;

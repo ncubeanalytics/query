@@ -151,6 +151,8 @@ pub enum FilterKind {
     Gt(FilterValue),
     Gte(FilterValue),
     Range([FilterValue; 2]),
+    StartsWith(String),
+    Contains(String),
 }
 
 #[derive(Debug)]
@@ -412,6 +414,26 @@ mod test {
                 }
                 "#,
                 FilterKind::Range([1.into(), 5.into()]),
+                false,
+            ),
+            (
+                r#"
+                {
+                    "field": "field_name",
+                    "startswith": "a"
+                }
+                "#,
+                FilterKind::StartsWith("a".to_owned()),
+                false,
+            ),
+            (
+                r#"
+                {
+                    "field": "field_name",
+                    "contains": "b"
+                }
+                "#,
+                FilterKind::Contains("b".to_owned()),
                 false,
             ),
         ];

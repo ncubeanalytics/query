@@ -562,6 +562,12 @@ pub fn validate_filters(filters: &[Filter], source_fields: &SourceFields) -> Vec
                 }
                 Err(err) => errs.push(err),
             },
+            FilterKind::StartsWith(_) | FilterKind::Contains(_) => {
+                match validate_filter_field(filter, source_fields) {
+                    Err(err) => errs.push(err),
+                    _ => {}
+                }
+            }
         }
     }
 
@@ -569,6 +575,8 @@ pub fn validate_filters(filters: &[Filter], source_fields: &SourceFields) -> Vec
 }
 
 /// Validates that the filter has a field and it is available in the source.
+/// For filters that have specific field type requirements, validates that the requested field
+/// is of the right type.
 /// If found, returns the field and its data type.
 fn validate_filter_field<'f>(
     filter: &'f Filter,
@@ -578,7 +586,22 @@ fn validate_filter_field<'f>(
     if let Some(field) = &filter.field {
         // field must be available in source
         match source_fields.fields.get(field.as_str()) {
-            Some(data_type) => Ok((field, *data_type)),
+            Some(data_type) => {
+                match filter.kind {
+                    FilterKind::StartsWith(_) | FilterKind::Contains(_) => {
+                        if *data_type != DataType::Text {
+                            return Err(ValidationError::filter_field_invalid_type(
+                                filter.kind.as_str(),
+                                field.as_ref(),
+                                vec![DataType::Text],
+                                *data_type,
+                            ));
+                        }
+                    }
+                    _ => {}
+                };
+                Ok((field, *data_type))
+            }
             None => Err(ValidationError::filter_field_not_found(
                 filter.kind.as_str(),
                 field.as_ref(),
@@ -673,6 +696,38 @@ mod test {
 
     use crate::query::{Direction, Drilldown, Metric, Nulls};
     use crate::test_util::*;
+
+    #[test]
+    fn test_filter_field_invalid_type() {
+        let query = Query {
+            metrics: vec![],
+            drilldown: vec![Drilldown::with_field("number_field")],
+            filters: vec![Filter {
+                field: Some("number_field".to_string()),
+                kind: FilterKind::StartsWith("a".to_owned()),
+                negate: false,
+            }],
+            source: None,
+            sort: vec![],
+            columns: vec![],
+            limit: None,
+            totals: false,
+        };
+        let schema = Schema::with_fields(&[("number_field", DataType::Number)]);
+
+        let validation_errs =
+            validate_extend(query, &schema).expect_err("invalid query passed validation");
+
+        assert_eq!(
+            validation_errs,
+            vec![ValidationError::filter_field_invalid_type(
+                "startswith",
+                "number_field",
+                vec![DataType::Text],
+                DataType::Number
+            )]
+        );
+    }
 
     #[test]
     fn test_invalid_query() {
@@ -943,6 +998,16 @@ mod test {
                             negate: true,
                         },
                         Filter {
+                            field: Some("number_field".to_string()),
+                            kind: FilterKind::StartsWith("a".to_owned()),
+                            negate: false,
+                        },
+                        Filter {
+                            field: Some("bool_field".to_string()),
+                            kind: FilterKind::Contains("ba".to_owned()),
+                            negate: false,
+                        },
+                        Filter {
                             field: Some("timestamp_field".to_string()),
                             kind: FilterKind::Gte("invalid_timestamp".into()),
                             negate: true,
@@ -1085,6 +1150,18 @@ mod test {
                         "timestamp_field",
                         DataType::Timestamp,
                         source_kind,
+                    ),
+                    ValidationError::filter_field_invalid_type(
+                        "startswith",
+                        "number_field",
+                        vec![DataType::Text],
+                        DataType::Number,
+                    ),
+                    ValidationError::filter_field_invalid_type(
+                        "contains",
+                        "bool_field",
+                        vec![DataType::Text],
+                        DataType::Boolean,
                     ),
                     ValidationError::filter_invalid_timestamp(
                         "gte",
