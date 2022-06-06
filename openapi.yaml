@@ -20,6 +20,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/QueryRequest'
+            examples:
+              request:
+                $ref: '#/components/examples/request1'
       responses:
         "200":
           description: "Successful query result"
@@ -335,3 +338,18 @@ components:
           type: string
           enum: [ first, last ]
           default: last
+  examples:
+    request1:
+      value:
+        {
+          "metrics": [
+            {"op": "count", "distinct_on":["field1"], "name": "field1_count"}
+          ],
+          "filters": [
+            {"field": "field2", "equal": "val"},
+            {"field": "field3", "gte": 5},
+            {"field": "field4", "equal": null, negate: true}
+          ],
+          "fields": ["field1"],
+          "totals": true
+        }
