@@ -98,6 +98,8 @@ impl FilterKind {
             Gt(_) => "gt",
             Gte(_) => "gte",
             Range(_) => "range",
+            StartsWith(_) => "startswith",
+            Contains(_) => "contains",
         }
     }
 }

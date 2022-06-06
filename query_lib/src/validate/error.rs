@@ -72,6 +72,12 @@ pub enum ValidationError {
         field_name: String,
         source_kind: SourceKind,
     },
+    FilterFieldInvalidDataType {
+        filter_kind: String,
+        field_name: String,
+        expected: Vec<DataType>,
+        got: DataType,
+    },
     FilterValueInvalidDataType {
         filter_kind: String,
         field_name: String,
@@ -209,6 +215,20 @@ impl ValidationError {
             filter_kind: filter_kind.to_owned(),
             field_name: field_name.to_owned(),
             source_kind,
+        }
+    }
+
+    pub fn filter_field_invalid_type(
+        filter_kind: &str,
+        field_name: &str,
+        expected: Vec<DataType>,
+        got: DataType,
+    ) -> ValidationError {
+        ValidationError::FilterFieldInvalidDataType {
+            filter_kind: filter_kind.to_owned(),
+            field_name: field_name.to_owned(),
+            expected,
+            got,
         }
     }
 
@@ -384,6 +404,23 @@ impl fmt::Display for ValidationError {
                 f,
                 r#""{}" filter field "{}" not found in {}"#,
                 filter_kind, field_name, source_kind
+            ),
+            FilterFieldInvalidDataType {
+                filter_kind,
+                field_name,
+                expected,
+                got,
+            } => write!(
+                f,
+                r#"the '{}' filter requires fields of type {}; field '{}' is of type {}"#,
+                filter_kind,
+                expected
+                    .into_iter()
+                    .map(|dt| dt.to_string())
+                    .collect::<Vec<String>>()
+                    .join(", "),
+                field_name,
+                got,
             ),
             FilterValueInvalidDataType {
                 filter_kind,

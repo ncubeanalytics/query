@@ -624,6 +624,9 @@ impl ClickhouseQuery {
                     self.sql.push(')');
                 }
             }
+
+            // XXX: implement
+            FilterKind::StartsWith(_) | FilterKind::Contains(_) => unimplemented!(),
         }
     }
 
