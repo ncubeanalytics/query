@@ -10,7 +10,6 @@ use rdkafka::{
     consumer::{Consumer, StreamConsumer},
     error::KafkaResult,
     message::{BorrowedMessage, Message},
-    topic_partition_list::{Offset, TopicPartitionList},
     ClientConfig,
 };
 use reqwest_middleware::ClientBuilder;
@@ -21,7 +20,7 @@ use tokio::{
     sync::{mpsc, oneshot},
     task::{self, JoinHandle},
 };
-use tracing::{debug, error, error_span, info, trace, warn};
+use tracing::{debug, error, error_span, info, warn};
 
 use crate::config::SchemaTrackerConfig;
 
@@ -29,7 +28,7 @@ pub mod error;
 
 use error::{Error, Result, SchemaServiceError};
 
-const KAFKA_UNMANAGED_GROUP: &str = "_unmanaged_group";
+const SCHEMA_HASHMAP_INITIAL_CAPACITY: usize = 128;
 const CHAN_CAP: usize = 512;
 
 /// Schema data, in the format sent by schema_push.
@@ -83,6 +82,7 @@ impl From<SchemaRaw> for Schema {
 
 #[derive(Debug, Deserialize)]
 struct RevisionRaw {
+    schema_id: i32,
     revision: u32,
     fields: Vec<Field>,
 }
@@ -90,6 +90,7 @@ struct RevisionRaw {
 #[derive(Debug, Deserialize)]
 #[serde(from = "RevisionRaw")]
 pub struct Revision {
+    pub schema_id: i32,
     pub revision: u32,
     pub fields: HashMap<String, Field>,
 }
@@ -103,6 +104,7 @@ impl From<RevisionRaw> for Revision {
         }
 
         Revision {
+            schema_id: rr.schema_id,
             revision: rr.revision,
             fields,
         }
@@ -123,6 +125,8 @@ pub enum DataType {
     Number,
     Text,
     Timestamp,
+    Object,
+    Array,
 }
 
 impl fmt::Display for DataType {
@@ -134,6 +138,8 @@ impl fmt::Display for DataType {
             Number => write!(f, "number"),
             Text => write!(f, "text"),
             Timestamp => write!(f, "timestamp"),
+            Object => write!(f, "object"),
+            Array => write!(f, "array"),
         }
     }
 }
@@ -142,36 +148,67 @@ impl fmt::Display for DataType {
 #[derive(Debug)]
 pub struct SchemaTracker {
     handle: JoinHandle<()>,
-    task_cmds: mpsc::Sender<TaskCmd>,
+    cmd_tx: mpsc::Sender<TaskCmd>,
 }
 
+mod librdkafka_config {
+    pub const GROUP_ID: &str = "group.id";
+    pub const AUTO_OFFSET_RESET: &str = "auto.offset.reset";
+}
+
+const AUTO_OFFSET_RESET_LATEST: &str = "latest";
+
 impl SchemaTracker {
+    const KAFKA_SCHEMA_CONSUMER_GROUP_PREFIX: &'static str = "ncube_query_schema_consumer_";
+
+    fn create_schema_consumer_config(entries: &HashMap<String, String>) -> ClientConfig {
+        let mut config = ClientConfig::new();
+
+        for (key, value) in entries {
+            config.set(key, value);
+        }
+        // configure group.id to a unique random identifier, making sure this is an exclusive
+        // consumer group not shared with any other consumer
+        let group_id =
+            Self::KAFKA_SCHEMA_CONSUMER_GROUP_PREFIX.to_owned() + &uuid::Uuid::new_v4().to_string();
+        if let Some(conf_group_id) = config.get(librdkafka_config::GROUP_ID) {
+            warn!(
+                "Librdkafka configuration property '{}' cannot be set to '{}' and will be overriden with '{}'",
+                librdkafka_config::GROUP_ID, conf_group_id, group_id);
+        }
+        config.set(librdkafka_config::GROUP_ID, group_id);
+
+        // configure auto.offset.reset to latest, we will grab all schemas from the schema service
+        // and pick up later additions from kafka
+        if let Some(conf_auto_offset_reset) = config.get(librdkafka_config::AUTO_OFFSET_RESET) {
+            if conf_auto_offset_reset != AUTO_OFFSET_RESET_LATEST {
+                warn!(
+                    "Librdkafka configuration property '{}' cannot be set to '{}' and will be overriden with '{}'",
+                    librdkafka_config::AUTO_OFFSET_RESET, conf_auto_offset_reset, AUTO_OFFSET_RESET_LATEST);
+            }
+        }
+        config.set(
+            librdkafka_config::AUTO_OFFSET_RESET,
+            AUTO_OFFSET_RESET_LATEST,
+        );
+        config
+    }
+
     pub async fn start(schema_config: &SchemaTrackerConfig) -> Result<SchemaTracker> {
         // create kafka schema definition consumer
-        let mut consumer_config = ClientConfig::new();
-
-        for (key, value) in &schema_config.kafka.librdkafka_config {
-            consumer_config.set(key, value);
-        }
-
-        // XXX: could allow overriding this with a warning
-        consumer_config.set("enable.auto.commit", "false");
-        // group.id is mandatory even though it is completely unused if no subscribe() or commit()
-        // is called
-        // https://github.com/edenhill/librdkafka/issues/593
-        consumer_config.set("group.id", KAFKA_UNMANAGED_GROUP);
-
+        let consumer_config = Self::create_schema_consumer_config(&schema_config.librdkafka_config);
+        debug!(?consumer_config, "Kafka schema consumer config");
         let consumer = consumer_config.create()?;
 
-        let (task_cmds, cmds_rx) = mpsc::channel(CHAN_CAP);
+        let (cmd_tx, cmd_rx) = mpsc::channel(CHAN_CAP);
         let (startup_status_tx, startup_status_rx) = oneshot::channel();
 
         debug!(
-            kafka = %schema_config.kafka
+            kafka = %schema_config
                 .librdkafka_config
                 .get("bootstrap.servers")
                 .unwrap_or(&"<no bootstrap.servers specified>".to_owned()),
-            group_id = %schema_config.kafka
+            group_id = %schema_config
                 .librdkafka_config
                 .get("group.id")
                 .unwrap_or(&"<no group.id specified>".to_owned()),
@@ -179,17 +216,15 @@ impl SchemaTracker {
         );
 
         // start task
-        let kafka_fetch_timeout_millis = schema_config.kafka.fetch_timeout_millis;
         let schema_service_url = schema_config.schema_service_url.clone();
         let topic = schema_config.topic.clone();
         let handle = task::spawn(async move {
             schema_tracker_task(
                 consumer,
                 &topic,
-                kafka_fetch_timeout_millis,
-                cmds_rx,
+                cmd_rx,
                 startup_status_tx,
-                schema_service_url.as_deref(),
+                &schema_service_url,
             )
             .await
         });
@@ -199,13 +234,13 @@ impl SchemaTracker {
             .await
             .expect("Could not receive schema tracking task startup status")?;
 
-        Ok(SchemaTracker { handle, task_cmds })
+        Ok(SchemaTracker { handle, cmd_tx })
     }
 
     pub async fn stop(self) -> Result<()> {
         debug!("Sending stop command to schema tracking task");
 
-        self.task_cmds
+        self.cmd_tx
             .send(TaskCmd::Stop)
             .await
             .map_err(|_| Error::TaskClosed)?;
@@ -220,17 +255,17 @@ impl SchemaTracker {
     }
 
     pub async fn get(&self, schema_id: i32) -> Result<Option<Arc<Schema>>> {
-        let (response, recv_response) = oneshot::channel();
+        let (response_tx, response_rx) = oneshot::channel();
 
-        self.task_cmds
+        self.cmd_tx
             .send(TaskCmd::Get {
                 schema_id,
-                response,
+                response_tx,
             })
             .await
             .map_err(|_| Error::TaskClosed)?;
 
-        recv_response.await.map_err(|_| {
+        response_rx.await.map_err(|_| {
             // means that the task is somehow closed
             Error::TaskClosed
         })
@@ -241,7 +276,7 @@ enum TaskCmd {
     Stop,
     Get {
         schema_id: i32,
-        response: oneshot::Sender<Option<Arc<Schema>>>,
+        response_tx: oneshot::Sender<Option<Arc<Schema>>>,
     },
 }
 
@@ -261,7 +296,7 @@ async fn query_schemas(
         .with(RetryTransientMiddleware::new_with_policy(retry_policy))
         .build();
     let mut url = schema_service_url.to_owned();
-    url.push_str("/schema");
+    url.push_str("/schema?include_fields&draft=false");
     let res = http_client.get(url).send().await?;
 
     let status = res.status();
@@ -270,30 +305,28 @@ async fn query_schemas(
         let error_response = res.text().await;
         let error_content = match error_response {
             Ok(error_response) => error_response,
-            Err(e) => format!("{}", e),
+            Err(e) => e.to_string(),
         };
         return Err(SchemaServiceError::HttpStatus {
             status,
             content: error_content,
         });
     }
-    let data = res.json::<SchemaQueryResult>().await;
-    match data {
-        Err(e) => Err(SchemaServiceError::Parse(e)),
-        Ok(data) => Ok(data),
-    }
+    res.json::<SchemaQueryResult>()
+        .await
+        .map_err(SchemaServiceError::Parse)
 }
 
-/// The task will first load all available schema definitions from Kafka.
+/// The task will first load all available schema definitions from the schema service, and listen
+/// for additional schemas from kafka.
 /// Once all schemas are loaded a signal will be sent through the oneshot
 /// startup status channel.
 async fn schema_tracker_task(
     consumer: StreamConsumer,
     schema_topic: &str,
-    fetch_timeout: Option<Duration>,
-    mut cmds_rx: mpsc::Receiver<TaskCmd>,
+    mut cmd_rx: mpsc::Receiver<TaskCmd>,
     startup_status_tx: oneshot::Sender<Result<()>>,
-    schema_service_url_to_bootstrap_from: Option<&str>,
+    schema_service_url: &str,
 ) {
     let log_span = error_span!("schema_tracker_task");
     let _span_guard = log_span.enter();
@@ -301,104 +334,41 @@ async fn schema_tracker_task(
     info!("Starting schema definition tracker");
 
     // HashMap that will hold all schema definitions.
-    let mut schemas = HashMap::new();
+    let mut schemas = HashMap::with_capacity(SCHEMA_HASHMAP_INITIAL_CAPACITY);
 
-    if let Some(schema_service_url) = schema_service_url_to_bootstrap_from {
-        debug!(schema_service_url=%schema_service_url, "Loading initial schema definitions from schema service");
-        match query_schemas(schema_service_url).await {
-            Ok(result) => {
-                debug!(
-                    "Retrieved {} schemas from schema service",
-                    result.items.len()
-                );
-                for schema in result.items {
-                    schemas.insert(schema.id, Arc::new(schema));
-                }
-            }
-            Err(e) => {
-                error!(%e, "Error retrieving schemas from schema service");
-                startup_status_tx
-                    .send(Err(Error::from(e)))
-                    .expect("Could not send startup error from schema tracking task");
-                return;
-            }
-        }
-    }
+    if let Err(err) = consumer.subscribe(&[schema_topic]) {
+        error!(%err, "Error on subscribing to schema topic");
 
-    debug!("Loading initial schema definitions from Kafka");
-
-    // get high watermarks for schema topic to know how many schema definitions
-    // we need to consume
-    let (mut watermarks, assign_tpl) =
-        match get_schemas_partitions(&consumer, schema_topic, fetch_timeout) {
-            Ok(p) => p,
-            Err(err) => {
-                error!(%err, "Error fetching schemas topic details");
-                startup_status_tx
-                    .send(Err(err))
-                    .expect("Could not send startup error from schema tracking task");
-                return;
-            }
-        };
-
-    if let Err(err) = consumer.assign(&assign_tpl) {
-        error!(%err, "Error assigning schema topic partitions to consumer");
         startup_status_tx
             .send(Err(err.into()))
             .expect("Could not send startup error from schema tracking task");
+
         return;
     }
 
-    schemas.reserve(schemas_cap(&watermarks));
-
-    let mut schema_stream = consumer.stream();
-
-    // consume schema definitions until all high watermarks are reached
-    while !watermarks.is_empty() {
-        let msg = match schema_stream.next().await {
-            Some(Ok(m)) => m,
-            Some(Err(err)) => {
-                error!(%err, "Error on initial loading of all schema definitions");
-
-                startup_status_tx
-                    .send(Err(err.into()))
-                    .expect("Could not send startup error from schema tracking task");
-
-                return;
+    debug!(%schema_service_url, "Loading initial schema definitions from schema service");
+    match query_schemas(schema_service_url).await {
+        Ok(result) => {
+            debug!(
+                "Retrieved {} schemas from schema service",
+                result.items.len()
+            );
+            for schema in result.items {
+                schemas.insert(schema.id, Arc::new(schema));
             }
-            None => {
-                error!("Received None from schema stream on initial loading of all schemas");
-
-                return;
-            }
-        };
-
-        let partition = msg.partition();
-        let offset = msg.offset();
-
-        if Some(offset + 1).as_ref() >= watermarks.get(&partition) {
-            watermarks.remove(&partition);
         }
-
-        let schema = match schema_from_message(&msg) {
-            Ok(s) => s,
-            Err(err) => {
-                error!(
-                    %err,
-                    %partition,
-                    %offset,
-                    "Error parsing schema definition on initial loading of all schemas"
-                );
-
-                // continue with the other schemas
-                continue;
-            }
-        };
-
-        schemas.insert(schema.id, Arc::new(schema));
+        Err(e) => {
+            error!(%e, "Error retrieving schemas from schema service");
+            startup_status_tx
+                .send(Err(Error::from(e)))
+                .expect("Could not send startup error from schema tracking task");
+            return;
+        }
     }
 
     info!("Loaded all available schema definitions");
+
+    let mut schema_stream = consumer.stream();
 
     // notify that startup was successful
     startup_status_tx
@@ -413,9 +383,9 @@ async fn schema_tracker_task(
             },
 
             // handle commands
-            cmd = cmds_rx.recv() => match cmd {
-                Some(TaskCmd::Get{schema_id, response}) => {
-                    if  response.send(schemas.get(&schema_id).cloned()).is_err() {
+            cmd = cmd_rx.recv() => match cmd {
+                Some(TaskCmd::Get{schema_id, response_tx}) => {
+                    if response_tx.send(schemas.get(&schema_id).cloned()).is_err() {
                         error!(%schema_id, "Could not send get schema response through oneshot channel");
                     }
                 }
@@ -431,58 +401,6 @@ async fn schema_tracker_task(
             }
         }
     }
-}
-
-/// Returns a hash map of partition numbers to high watermarks and a list of
-/// topic partitions to use for consumer assignment.
-fn get_schemas_partitions(
-    consumer: &StreamConsumer,
-    schema_topic: &str,
-    fetch_timeout: Option<Duration>,
-) -> Result<(HashMap<i32, i64>, TopicPartitionList)> {
-    let log_span = error_span!("get_schemas_watermarks", schemas_topic = schema_topic);
-    let _span_guard = log_span.enter();
-
-    debug!("Fetching watermarks for schema topic");
-
-    // XXX: fetch_timeout is bogus, should not crash the whole thing because of a timeout
-    // it should instead retry after a timeout
-    let metadata = consumer.fetch_metadata(Some(schema_topic), fetch_timeout)?;
-    let partitions = match metadata.topics().first() {
-        Some(topic) => topic.partitions(),
-        None => {
-            // if schema topic does not exist, there is no need for its
-            // watermarks
-
-            warn!("Schemas topic does not exist");
-            return Ok((HashMap::new(), TopicPartitionList::new()));
-        }
-    };
-
-    let mut watermarks = HashMap::with_capacity(partitions.len());
-    let mut tpl = TopicPartitionList::with_capacity(partitions.len());
-
-    for partition in partitions {
-        let partition = partition.id();
-
-        trace!(%partition, "Fetching schemas topic partition watermarks");
-
-        let (low_watermark, high_watermark) =
-            consumer.fetch_watermarks(schema_topic, partition, fetch_timeout)?;
-
-        // high watermark is the offset of the last consumable message in a
-        // partition +1;
-        // so if a high watermark is 0 it means the partition has no messages;
-        // if high and low watermarks are the same it also means that the
-        // partition has no messages;
-        if high_watermark > 0 && high_watermark != low_watermark {
-            watermarks.insert(partition, high_watermark);
-        }
-
-        tpl.add_partition_offset(schema_topic, partition, Offset::Beginning)?;
-    }
-
-    Ok((watermarks, tpl))
 }
 
 fn handle_new_schema_msg(
@@ -508,20 +426,6 @@ fn handle_new_schema_msg(
     debug!(%schema_id, "Added schema definition");
 
     Ok(())
-}
-
-/// Calculate maximum capacity needed to load all initial schema definitions.
-fn schemas_cap(watermarks: &HashMap<i32, i64>) -> usize {
-    let mut cap = 0;
-
-    for watermark in watermarks.values() {
-        // just in case...
-        if watermark.is_positive() {
-            cap += *watermark as usize
-        }
-    }
-
-    cap
 }
 
 fn schema_from_message(msg: &BorrowedMessage<'_>) -> Result<Schema> {
