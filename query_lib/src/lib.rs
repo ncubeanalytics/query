@@ -134,6 +134,7 @@ pub mod test_util {
     impl Revision {
         fn with_fields(fields: &[(&str, DataType)]) -> Revision {
             Revision {
+                schema_id: 1,
                 revision: 1,
                 fields: fields
                     .iter()

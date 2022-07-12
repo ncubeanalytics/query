@@ -51,7 +51,7 @@ impl Server {
             .and(warp::body::bytes())
             .and_then(Server::query_handler)
             .recover(handle_error)
-            .with(warp::reply::with::headers(headers));
+            .with(reply::with::headers(headers));
 
         let (close_server, close_receiver) = oneshot::channel();
 

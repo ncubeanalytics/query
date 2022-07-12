@@ -4,12 +4,11 @@ fmt_json = false
 [schema_tracker]
 topic = "schemas"
 disabled = false
+schema_service_url = "http://127.0.0.1:8089"
 
-[schema_tracker.kafka.librdkafka_config]
+[schema_tracker.librdkafka_config]
 # accepts any librdkafka configuration value
 "bootstrap.servers" = "localhost:9093"
-"group.id" = "some-group"
-"auto.offset.reset" = "earliest"
 
 [http]
 address = "127.0.0.1:8999"
