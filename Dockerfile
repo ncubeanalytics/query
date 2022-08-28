@@ -1,4 +1,4 @@
-FROM rust:1.56.1-slim-bullseye AS build
+FROM rust:1.63.0-slim-bullseye AS build
 RUN apt-get update -y && apt-get install build-essential pkg-config libssl-dev -y
 WORKDIR /usr/src/query
 COPY . .
