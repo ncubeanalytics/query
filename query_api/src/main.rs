@@ -5,7 +5,7 @@ use common::config::CommonConfig;
 use query_api::{
     config::OlapEngineConfig,
     olap::{
-        impls::{adw::AzureDW, ch::Clickhouse},
+        impls::{adw::AzureDW, ch::Clickhouse, spark::Spark},
         Olap,
     },
     Config, Result, Service,
@@ -52,6 +52,14 @@ async fn run(config: Config) -> Result<()> {
             let ch = Clickhouse::new(&ch_config)?;
             info!("Starting service with Clickhouse OLAP engine.");
             run_service(config, ch).await
+        }
+
+        OlapEngineConfig::Spark(spark_config) => {
+            let spark = Spark::new(spark_config)?;
+
+            info!("Starting service with Spark OLAP engine.");
+
+            run_service(config, spark).await
         }
     }
 }

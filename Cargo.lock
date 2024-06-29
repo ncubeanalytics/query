@@ -2287,6 +2287,7 @@ dependencies = [
  "reqwest",
  "serde",
  "serde_json",
+ "thiserror",
  "tiberius",
  "tokio",
  "tokio-util",

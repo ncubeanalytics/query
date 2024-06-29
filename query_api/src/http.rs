@@ -228,6 +228,13 @@ async fn handle_error(err: Rejection) -> Result<WithStatus<Json>, Rejection> {
                     ),
                 }
             }
+            Error::SparkError(err) => {
+                error!(%err, "Encountered Spark error");
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    reply::json(&ApiError::internal()),
+                )
+            }
 
             Error::Config(_)
             | Error::Logging(_)
