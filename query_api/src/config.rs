@@ -68,11 +68,7 @@ impl Default for ClickhouseConfig {
 #[derive(Debug, Clone, Deserialize)]
 pub struct SparkConfig {
     /// Name of the ODBC configured driver.
-    pub driver: String,
-    pub host: String,
-    pub port: u16,
-    pub user: String,
-    pub password: Option<String>,
+    pub odbc_connection_string: String,
 }
 
 #[derive(Debug, Deserialize)]

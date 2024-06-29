@@ -59,9 +59,10 @@ impl ODBC {
         let mut env = Environment::new()?;
         env.set_connection_pooling_matching(AttrCpMatch::Strict)?;
 
-        let conn_string = Self::build_conn_string(config);
-
-        Ok(Self { env, conn_string })
+        Ok(Self {
+            env,
+            conn_string: config.odbc_connection_string,
+        })
     }
 
     /// This must be done only once per process, before creating any new Environments.
@@ -72,27 +73,6 @@ impl ODBC {
             Environment::set_connection_pooling(AttrConnectionPooling::DriverAware)
                 .map_err(Into::into)
         }
-    }
-
-    /// Create the ODBC connection string.
-    fn build_conn_string(config: SparkConfig) -> String {
-        let mut conn_string = format!(
-            "\
-            Driver={{{}}};\
-            Host={};\
-            Port={};\
-            UID={};\
-            ",
-            config.driver, config.host, config.port, config.user,
-        );
-
-        if let Some(password) = config.password.as_ref() {
-            conn_string.push_str("Password=");
-            conn_string.push_str(password);
-            conn_string.push(';');
-        };
-
-        conn_string
     }
 
     fn get_conn(&self) -> Result<Connection> {
