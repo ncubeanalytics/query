@@ -19,6 +19,8 @@ pub enum OlapEngineConfig {
     AzureDW(AzureDWConfig),
     #[serde(rename = "clickhouse")]
     ClickHouse(ClickhouseConfig),
+    #[serde(rename = "spark")]
+    Spark(SparkConfig),
 }
 
 #[derive(Debug, Deserialize)]
@@ -61,6 +63,16 @@ impl Default for ClickhouseConfig {
             password_path: None,
         }
     }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct SparkConfig {
+    /// Name of the ODBC configured driver.
+    pub driver: String,
+    pub host: String,
+    pub port: u16,
+    pub user: String,
+    pub password: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
