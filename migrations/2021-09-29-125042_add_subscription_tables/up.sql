@@ -4,7 +4,7 @@ CREATE SEQUENCE subscriptions_change_sequence;
 CREATE TABLE subscription (
     subscription_id int PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
     tenant_id int NOT NULL,
-    schema_id int NOT NULL,
+    schema_key text NOT NULL,
     query jsonb NOT NULL,
     delivery_type text NOT NULL,
     delivery_parameters jsonb NOT NULL,
@@ -15,7 +15,7 @@ CREATE TABLE subscription (
     active boolean NOT NULL DEFAULT TRUE
 );
 
-CREATE INDEX subscription_index ON subscription (subscription_id, tenant_id, schema_id);
+CREATE INDEX subscription_index ON subscription (subscription_id, tenant_id, schema_key);
 CREATE INDEX subscriptions_change_index ON subscription (subscriptions_change);
 CREATE INDEX subscription_query_contains_index ON subscription USING GIN (query jsonb_path_ops);
 
