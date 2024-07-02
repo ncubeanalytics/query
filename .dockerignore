@@ -6,4 +6,5 @@
 !subscription_api
 !forwarder
 !vendor
+!migrations
 **/target
