@@ -14,6 +14,7 @@ use odbc_api::{
 };
 
 mod error;
+mod sql;
 
 pub use error::{Result, SparkError};
 
