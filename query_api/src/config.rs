@@ -45,7 +45,8 @@ pub struct Config {
 }
 
 impl CommonConfig for Config {
-    const ENV_CONFIG: &'static str = "NCUBE_QUERY_API_CONFIG";
+    const CMD_NAME: &'static str = "queryd";
+    const DEFAULT_CONFIG_PATH: &'static str = "/etc/ncube/query.toml";
 }
 
 #[derive(Debug, Clone, Deserialize)]

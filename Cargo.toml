@@ -3,5 +3,6 @@ members = [
     "query_lib",
     "query_api",
     "subscription_api",
-    "forwarder"
+    #"forwarder"
 ]
+resolver = "2"

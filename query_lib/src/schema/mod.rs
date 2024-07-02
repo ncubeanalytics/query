@@ -289,7 +289,7 @@ async fn query_schemas(
     schema_service_url: &str,
 ) -> std::result::Result<SchemaQueryResult, SchemaServiceError> {
     let retry_policy = ExponentialBackoff::builder()
-        .backoff_exponent(2)
+        .base(2)
         .retry_bounds(Duration::from_secs(1), Duration::from_secs(60))
         .build_with_total_retry_duration(Duration::from_secs(5 * 60));
     let http_client = ClientBuilder::new(reqwest::Client::new())

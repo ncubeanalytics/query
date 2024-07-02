@@ -1,5 +1,5 @@
 use deadpool_postgres::{
-    Config as DeadpoolConfig, ManagerConfig, Pool, PoolConfig, RecyclingMethod,
+    Config as DeadpoolConfig, ManagerConfig, Pool, PoolConfig, RecyclingMethod, Runtime,
 };
 use tokio_postgres::types::ToSql;
 use tokio_postgres::{types::Json, NoTls, Row};
@@ -26,7 +26,7 @@ impl SubscriptionStorage {
     pub fn new(config: &PostgresConfig) -> Result<SubscriptionStorage> {
         let pool_config = SubscriptionStorage::new_dp_config(config);
 
-        let pool = pool_config.create_pool(NoTls)?;
+        let pool = pool_config.create_pool(Some(Runtime::Tokio1), NoTls)?;
 
         Ok(SubscriptionStorage {
             pool,

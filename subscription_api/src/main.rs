@@ -11,7 +11,12 @@ use unix::*;
 async fn main() -> Result<()> {
     let config = Config::load()?;
 
-    common::logging::init(&config.logging)?;
+    let _logging = common::logging::Logging::init(
+        config.logging.clone(),
+        subscription_api::PKG_NAME,
+        subscription_api::PKG_VERSION,
+        false,
+    )?;
 
     let service = Service::start(&config).await?;
     info!("Service started");

@@ -1,4 +1,3 @@
-use async_trait::async_trait;
 use deadpool::{managed, Runtime};
 use tiberius::{Client, Config};
 use tokio::net::TcpStream;
@@ -40,17 +39,20 @@ impl Manager {
     }
 }
 
-#[async_trait]
 impl managed::Manager for Manager {
     type Type = Client<Compat<TcpStream>>;
     type Error = tiberius::error::Error;
 
-    async fn create(&self) -> std::result::Result<Self::Type, Self::Error> {
+    async fn create(&self) -> Result<Self::Type, Self::Error> {
         debug!("Creating a new connection...");
         client(&self.ado_connection_string).await
     }
 
-    async fn recycle(&self, client: &mut Self::Type) -> managed::RecycleResult<Self::Error> {
+    async fn recycle(
+        &self,
+        client: &mut Self::Type,
+        _: &managed::Metrics,
+    ) -> managed::RecycleResult<Self::Error> {
         // we could run the equivalent of sp_reset_connection here
         // http://web.archive.org/web/20100730003952/http://sqldev.net/articles/sp_reset_connection/default.html
         // but it is not clear what commands make sense to run

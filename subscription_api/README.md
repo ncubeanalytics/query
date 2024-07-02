@@ -1,13 +1,7 @@
 # Subscription API
-Exposes an HTTP API to manage real-time event subscriptions.
-
-Can load config from a TOML file by setting env var `NCUBE_SUBSCRIPTION_API_CONFIG=/path/to/config.toml`
-
-See `src/config.rs` for config fields.
-
+Exposes an HTTP API to manage real-time query subscriptions.
 
 ## Endpoints
-> All endpoints expect `X-Tenant-Id` header to be set to the id of the tenant making the request.
 
 ```
 POST /subscriptions
@@ -53,4 +47,4 @@ DELETE /subscritpions/<subscription_id>
 Remove a subscription.
 
 
-[docs]: https://gitlab.com/phaedra-analytics/docs/-/blob/master/push_api.md
+[docs]: https://gitlab.com/n-cube/docs/-/blob/master/push_api.md

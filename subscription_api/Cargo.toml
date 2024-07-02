@@ -1,26 +1,35 @@
 [package]
 name = "subscription_api"
-version = "0.1.0"
-edition = "2018"
+version = "0.2.0"
+edition = "2021"
+rust-version = "1.78.0"
 
 [dependencies]
-warp = "0.3.1"
-tracing = "0.1.26"
-futures = "0.3.15"
-async-stream = "0.3.2"
-deadpool-postgres = "0.9.0"
+warp = "0.3.7"
+tracing = "0.1.40"
+futures = "0.3.30"
+async-stream = "0.3.5"
+diesel_migrations = "2.1.0"
+
+[dependencies.deadpool-postgres]
+version = "0.13.2"
+features = ["rt_tokio_1", "serde"]
 
 [dependencies.serde]
-version = "1.0.126"
+version = "1.0.188"
 features = ["derive"]
 
 [dependencies.tokio]
-version = "1.12.0"
-features = ["rt", "rt-multi-thread", "sync", "macros", "signal"]
+version = "1.32.0"
+features = ["full"]
 
 [dependencies.tokio-postgres]
-version = "0.7.2"
+version = "0.7.10"
 features = ["with-serde_json-1"]
+
+[dependencies.diesel]
+version = "2.1.6"
+features = ["postgres"]
 
 [dependencies.lib]
 path = "../query_lib"

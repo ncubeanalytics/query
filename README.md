@@ -32,26 +32,8 @@ kafka-console-producer.sh --bootstrap-server localhost:19092 --topic schemas
 Several services use a Postgres DB for managing and pushing events to subscribed clients.
 
 ### Migrations
-`sqx-cli` is used to manage and run migrations. Install it:
-```sh
-cargo install sqlx-cli
-```
-For `sqlx` to know which DB to migrate create a `.env` file containing the connection string:
-```sh
-# this is the connection string for the dev docker-compose Postgres db
-echo "DATABASE_URL=postgres://subscription:postgres@localhost:15432/subscription_dev" > .env
-```
-To run migrations:
-```sh
-sqlx migrate run
-```
 
-To add a migration:
-```sh
-# -r is to create down file too
-sqlx migrate add -r <migration_name>
-# then edit the created up/down files found in the migrations dir
-```
+Diesel is used to run migrations. The subscription api will by default run all migrations on startup.
 
 ## Testing
 ```

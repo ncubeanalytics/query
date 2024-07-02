@@ -9,3 +9,6 @@ pub use service::Service;
 
 mod core;
 mod http;
+
+pub const PKG_VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const PKG_NAME: &str = env!("CARGO_PKG_NAME");

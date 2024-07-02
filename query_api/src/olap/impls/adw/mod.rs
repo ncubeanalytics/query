@@ -212,7 +212,7 @@ fn convert_row_to_json_object(
                     row_data[col_name] = v.map(Cow::into_owned).into();
                 }
                 ColumnData::Guid(v) => {
-                    row_data[col_name] = v.map(|uuid| uuid.to_hyphenated().to_string()).into();
+                    row_data[col_name] = v.map(|uuid| uuid.hyphenated().to_string()).into();
                 }
                 ColumnData::Xml(v) => {
                     row_data[col_name] = v.map(|v| v.into_owned().into_string()).into();

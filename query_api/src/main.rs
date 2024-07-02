@@ -18,7 +18,12 @@ use unix::*;
 async fn main() -> Result<()> {
     let config = Config::load()?;
 
-    common::logging::init(&config.logging)?;
+    let _logging = common::logging::Logging::init(
+        config.logging.clone(),
+        query_api::PKG_NAME,
+        query_api::PKG_VERSION,
+        false,
+    )?;
 
     match config.olap_engine.clone() {
         OlapEngineConfig::AzureDW(adw_config) => {
@@ -28,15 +33,12 @@ async fn main() -> Result<()> {
             )?;
 
             info!("Starting service with Azure DW OLAP engine.");
-
             run_service(config, adw).await
         }
 
         OlapEngineConfig::ClickHouse(ch_config) => {
             let ch = Clickhouse::new(&ch_config)?;
-
             info!("Starting service with Clickhouse OLAP engine.");
-
             run_service(config, ch).await
         }
     }

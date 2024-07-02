@@ -16,7 +16,8 @@ pub struct Config {
 }
 
 impl CommonConfig for Config {
-    const ENV_CONFIG: &'static str = "NCUBE_SUBSCRIPTION_API_CONFIG";
+    const CMD_NAME: &'static str = "subscriptiond";
+    const DEFAULT_CONFIG_PATH: &'static str = "/etc/ncube/subscription.toml";
 }
 
 #[derive(Debug, Deserialize)]
