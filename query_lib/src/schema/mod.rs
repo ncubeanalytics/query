@@ -357,6 +357,8 @@ async fn schema_tracker_task(
                 }
 
                 None => {
+                    // XXX: this appears to run when some other thread panics, e.g. when initializing
+                    // and postgres init panics. figure out why and if it makes sense
                     error!("Received None command. Doing nothing");
                 }
             }
