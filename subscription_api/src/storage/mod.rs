@@ -8,6 +8,7 @@ use lib::subscription::Subscription;
 use crate::config::PostgresConfig;
 
 pub mod error;
+pub mod migrations;
 
 use error::{Result, StorageError};
 
@@ -18,9 +19,11 @@ pub struct Storage {
 }
 
 impl Storage {
-    pub fn new(config: &PostgresConfig) -> Result<Storage> {
+    pub fn new(config: &PostgresConfig, run_migrations: bool) -> Result<Storage> {
         let pool_config = Storage::new_dp_config(config);
-
+        if run_migrations {
+            migrations::run_migrations(&config, pool_config.password.as_deref())
+        }
         // does this pre-connect to postgres? asnwer: NO
         let pool = pool_config.create_pool(Some(Runtime::Tokio1), NoTls)?;
 
