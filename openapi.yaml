@@ -1,16 +1,23 @@
 openapi: "3.0.0"
 info:
-  title: "N-cube Query API"
-  version: "1"
-servers:
-  - url: http://localhost:8089
-    description: Default dev server
+  title: "ncube query API"
+  version: "0.2.0"
+tags:
+- name: query
+  description: Query actions
+- name: subscription
+  description: Query subscription actions
 paths:
-  /query/{schema_id}:
+  /query/{schema_key}:
+    servers:
+      - url: http://localhost:9000
+        description: Dev query service
     post:
       summary: Perform a query against a schema
+      tags:
+        - query
       parameters:
-        - name: schema_id
+        - name: schema_key
           in: path
           required: true
           schema:
@@ -50,6 +57,110 @@ paths:
                 $ref: '#/components/schemas/Error'
         "503":
           description: "Service unavailable"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /subscription:
+    servers:
+      - url: http://localhost:9001
+        description: Dev query subscription service
+    get:
+      summary: Retrieve query subscriptions
+      tags:
+        - subscription
+      parameters:
+        - name: schema_key
+          in: query
+          schema:
+            type: string
+        - name: delivery_type
+          in: query
+          schema:
+            type: string
+        - name: query
+          in: query
+          schema:
+            type: string
+      responses:
+        200:
+          description: "Successful query result"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Subscription'
+    post:
+      summary: Create a new query subscription
+      tags:
+        - subscription
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                schema_key:
+                  type: string
+                query:
+                  $ref: '#/components/schemas/QueryRequest'
+                delivery:
+                  type: object
+                  properties:
+                    powerbi_push_dataset:
+                      type: object
+                      properties:
+                        workspace_id:
+                          type: string
+                        dataset_id:
+                          type: string
+      responses:
+        201:
+          description: Successful creation
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: '#/components/schemas/Subscription'
+        404:
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /subscription/{subscription_id}:
+    servers:
+      - url: http://localhost:9001
+        description: Dev query subscription service
+    parameters:
+      - name: subscription_id
+        description: Subscription id
+        in: path
+        required: true
+        schema:
+          type: integer
+    delete:
+      summary: Remove a subscription by id
+      tags:
+        - subscription
+      responses:
+        200:
+          description: Successful deletion
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    $ref: '#/components/schemas/Subscription'
+        404:
+          description: Not found
           content:
             application/json:
               schema:
@@ -338,6 +449,20 @@ components:
           type: string
           enum: [ first, last ]
           default: last
+    Subscription:
+      type: object
+      properties:
+        subscription_id:
+          type: integer
+        created:
+          type: string
+          format: date-time
+        schema_key:
+          type: string
+        query:
+          type: string
+        delivery:
+          type: string
   examples:
     request1:
       value:
