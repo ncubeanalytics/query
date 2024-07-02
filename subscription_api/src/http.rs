@@ -20,8 +20,6 @@ pub struct Server {
     server_task_handle: JoinHandle<()>,
 }
 
-// const TENANT_HEADER: &str = "X-Tenant-Id";
-
 #[derive(Debug, Deserialize, Serialize)]
 struct ListQueryParams {
     schema_key: Option<String>,
@@ -52,7 +50,7 @@ impl Server {
 
     fn endpoints(
         core: Core,
-        default_tenant_id: Option<i32>,
+        default_tenant_id: i32,
     ) -> impl Filter<Extract = impl warp::Reply, Error = Rejection> + Clone {
         // endpoints to:
         // list, add, remove
@@ -61,18 +59,9 @@ impl Server {
         let mut headers = HeaderMap::with_capacity(1);
         headers.insert("Content-Type", "application/json".parse().unwrap());
 
-        let default_tenant_id_clone = default_tenant_id;
-        let header_or_default = if let Some(default_tenant_id_clone) = default_tenant_id_clone {
-            warp::header::optional::<i32>(TENANT_HEADER)
-                .map(move |v: Option<i32>| v.unwrap_or(default_tenant_id_clone))
-                .boxed()
-        } else {
-            warp::header::<i32>(TENANT_HEADER).boxed()
-        };
-
-        let subscriptions = warp::path("subscriptions")
+        let subscriptions = warp::path("subscription")
             .map(move || core.clone())
-            .and(header_or_default);
+            .and(warp::any().map(move || default_tenant_id));
 
         let list = subscriptions
             .clone()

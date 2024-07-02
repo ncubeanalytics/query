@@ -18,8 +18,6 @@ use lib::validate::error::ValidationError;
 use crate::olap::impls::adw::AzureDWError;
 use crate::{config::Config, core::Core, error::Error, olap::Olap};
 
-const TENANT_HEADER: &str = "X-Tenant-Id";
-
 #[derive(Debug)]
 pub struct Server {
     close_server: oneshot::Sender<()>,
@@ -34,19 +32,12 @@ impl Server {
         let mut headers = HeaderMap::with_capacity(1);
         headers.insert("Content-Type", "application/json".parse().unwrap());
 
-        let default_tenant_id_clone = config.service.default_tenant_id;
-        let header_or_default = if let Some(default_tenant_id_clone) = default_tenant_id_clone {
-            warp::header::optional::<i32>(TENANT_HEADER)
-                .map(move |v: Option<i32>| v.unwrap_or(default_tenant_id_clone))
-                .boxed()
-        } else {
-            warp::header::<i32>(TENANT_HEADER).boxed()
-        };
+        let default_tenant_id = config.service.default_tenant_id;
 
         let query_filter = warp::post()
             .map(move || core.clone())
-            .and(header_or_default)
-            .and(warp::path!("query" / i32))
+            .and(warp::any().map(move || default_tenant_id))
+            .and(warp::path!("query" / String))
             // parse json in query_handler for easier error handling
             .and(warp::body::bytes())
             .and_then(Server::query_handler)
