@@ -27,11 +27,9 @@ async fn main() -> Result<()> {
 
     match config.olap_engine.clone() {
         OlapEngineConfig::AzureDW(adw_config) => {
-            let adw = AzureDW::new(
-                &adw_config.ado_connection_string,
-                adw_config.connection_pool_size,
-            )?;
-
+            let ado_connection_string =
+                std::fs::read_to_string(&adw_config.ado_connection_string_path)?;
+            let adw = AzureDW::new(&ado_connection_string, adw_config.connection_pool_size)?;
             info!("Starting service with Azure DW OLAP engine.");
             run_service(config, adw).await
         }

@@ -6,8 +6,7 @@ use lib::config::SchemaTrackerConfig;
 
 use common::{config::CommonConfig, logging::LoggingConfig};
 
-#[derive(Debug, Default, Deserialize)]
-#[serde(default)]
+#[derive(Debug, Deserialize)]
 pub struct Config {
     pub logging: LoggingConfig,
     pub schema_tracker: SchemaTrackerConfig,
@@ -23,15 +22,17 @@ impl CommonConfig for Config {
 #[derive(Debug, Deserialize)]
 #[serde(default)]
 pub struct ServiceConfig {
-    pub http_address: SocketAddr,
-    pub default_tenant_id: Option<i32>,
+    pub address: SocketAddr,
+    pub default_tenant_id: i32,
+    pub run_db_migrations_on_start: bool,
 }
 
 impl Default for ServiceConfig {
     fn default() -> Self {
         Self {
-            http_address: ([127, 0, 0, 1], 9000).into(),
-            default_tenant_id: None,
+            address: ([127, 0, 0, 1], 9001).into(),
+            default_tenant_id: 1,
+            run_db_migrations_on_start: true,
         }
     }
 }
@@ -40,20 +41,22 @@ impl Default for ServiceConfig {
 #[serde(default)]
 pub struct PostgresConfig {
     pub user: String,
-    pub password: Option<String>,
+    pub password_path: Option<String>,
     pub host: String,
     pub port: Option<u16>,
     pub db: String,
+    pub application_name: Option<String>,
 }
 
 impl Default for PostgresConfig {
     fn default() -> PostgresConfig {
         PostgresConfig {
-            user: "subscription".to_string(),
-            password: Some("postgres".to_string()),
-            host: "localhost".to_string(),
+            user: "query_subscription".to_owned(),
+            password_path: None,
+            host: "localhost".to_owned(),
             port: Some(15432),
-            db: "subscription_dev".to_string(),
+            db: "query_subscription".to_owned(),
+            application_name: Some("ncube_query_subscription_service".to_owned()),
         }
     }
 }

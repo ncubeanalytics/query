@@ -55,16 +55,14 @@ impl Server {
 
         let (close_server, close_receiver) = oneshot::channel();
 
-        debug!(address = %config.service.http_address, "Starting HTTP server");
+        debug!(address = %config.service.address, "Starting HTTP server");
 
-        let (_, server) = warp::serve(query_filter).bind_with_graceful_shutdown(
-            config.service.http_address,
-            async {
+        let (_, server) =
+            warp::serve(query_filter).bind_with_graceful_shutdown(config.service.address, async {
                 if let Err(e) = close_receiver.await {
                     error!("Error receiving HTTP server close signal: {}", e);
                 }
-            },
-        );
+            });
 
         info!("Started HTTP server");
 

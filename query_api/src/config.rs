@@ -1,4 +1,4 @@
-use std::net::{SocketAddr, ToSocketAddrs};
+use std::net::SocketAddr;
 
 use serde::Deserialize;
 
@@ -8,7 +8,8 @@ use common::{config::CommonConfig, logging::LoggingConfig};
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct AzureDWConfig {
-    pub ado_connection_string: String,
+    pub ado_connection_string_path: String,
+    #[serde(default = "default_azure_dw_connection_pool_size")]
     pub connection_pool_size: usize,
 }
 
@@ -20,22 +21,13 @@ pub enum OlapEngineConfig {
     ClickHouse(ClickhouseConfig),
 }
 
-impl Default for OlapEngineConfig {
-    fn default() -> Self {
-        Self::AzureDW(AzureDWConfig {
-            ado_connection_string: "".to_owned(),
-            connection_pool_size: 10,
-        })
-    }
-}
-
 #[derive(Debug, Deserialize)]
 pub struct SchemaTable {
     pub schema_id: i32,
     pub table: String,
 }
 
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Deserialize)]
 pub struct Config {
     pub logging: LoggingConfig,
     pub schema_tracker: SchemaTrackerConfig,
@@ -56,7 +48,7 @@ pub struct ClickhouseConfig {
     pub port: u16,
     pub database: String,
     pub user: Option<String>,
-    pub password: Option<String>,
+    pub password_path: Option<String>,
 }
 
 impl Default for ClickhouseConfig {
@@ -66,23 +58,27 @@ impl Default for ClickhouseConfig {
             port: 18123,
             database: "default".to_string(),
             user: None,
-            password: None,
+            password_path: None,
         }
     }
 }
 
 #[derive(Debug, Deserialize)]
-#[serde(default)]
 pub struct ServiceConfig {
-    pub http_address: SocketAddr,
-    pub default_tenant_id: Option<i32>,
+    #[serde(default = "default_address")]
+    pub address: SocketAddr,
+    #[serde(default = "default_tenant_id")]
+    pub default_tenant_id: i32,
 }
 
-impl Default for ServiceConfig {
-    fn default() -> Self {
-        Self {
-            http_address: "localhost:9000".to_socket_addrs().unwrap().next().unwrap(),
-            default_tenant_id: None,
-        }
-    }
+const fn default_tenant_id() -> i32 {
+    1
+}
+
+fn default_address() -> SocketAddr {
+    ([127, 0, 0, 1], 9000).into()
+}
+
+const fn default_azure_dw_connection_pool_size() -> usize {
+    10
 }

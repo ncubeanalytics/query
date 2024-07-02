@@ -1,22 +1,29 @@
 use serde::Deserialize;
 use std::collections::HashMap;
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Default, Debug, Deserialize)]
 #[serde(default)]
-pub struct SchemaTrackerConfig {
-    pub topic: String,
-    pub disabled: bool,
-    pub schema_service_url: String,
-    pub librdkafka_config: HashMap<String, String>,
+pub struct KafkaSecrets {
+    pub sasl_password_path: Option<String>,
+}
+#[derive(Clone, Default, Debug, Deserialize)]
+#[serde(default)]
+pub struct LibrdkafkaConfig {
+    #[serde(default)]
+    pub config: HashMap<String, String>,
+    #[serde(default)]
+    pub secrets: KafkaSecrets,
 }
 
-impl Default for SchemaTrackerConfig {
-    fn default() -> SchemaTrackerConfig {
-        SchemaTrackerConfig {
-            topic: "schemas".to_string(),
-            disabled: false,
-            schema_service_url: "http://127.0.0.1:8089".to_owned(),
-            librdkafka_config: HashMap::new(),
-        }
-    }
+#[derive(Clone, Debug, Deserialize)]
+pub struct SchemaTrackerConfig {
+    pub topic: String,
+    #[serde(default = "default_schema_tracker_disabled")]
+    pub disabled: bool,
+    pub schema_service_url: String,
+    pub librdkafka: LibrdkafkaConfig,
+}
+
+const fn default_schema_tracker_disabled() -> bool {
+    false
 }

@@ -1,21 +1,23 @@
 [logging]
 fmt_json = false
+console = true
+otel_tracing = true
+otel_metrics = true
 
 [schema_tracker]
 topic = "schemas"
-disabled = false
 schema_service_url = "http://127.0.0.1:8089"
 
-[schema_tracker.librdkafka_config]
+[schema_tracker.librdkafka.config]
 # accepts any librdkafka configuration value
 "bootstrap.servers" = "localhost:9093"
 
-[http]
+[service]
 address = "127.0.0.1:8999"
 
 [postgres]
 user = "dbuser"
-password = "dbpass"
+password_path = ""
 host = "localhost"
 port = 5432
 db = "db"

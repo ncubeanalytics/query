@@ -22,7 +22,7 @@ use tokio::{
 };
 use tracing::{debug, error, error_span, info, warn};
 
-use crate::config::SchemaTrackerConfig;
+use crate::config::{LibrdkafkaConfig, SchemaTrackerConfig};
 
 pub mod error;
 
@@ -161,11 +161,15 @@ const AUTO_OFFSET_RESET_LATEST: &str = "latest";
 impl SchemaTracker {
     const KAFKA_SCHEMA_CONSUMER_GROUP_PREFIX: &'static str = "ncube_query_schema_consumer_";
 
-    fn create_schema_consumer_config(entries: &HashMap<String, String>) -> ClientConfig {
+    fn create_schema_consumer_config(librdkafka: &LibrdkafkaConfig) -> ClientConfig {
         let mut config = ClientConfig::new();
 
-        for (key, value) in entries {
+        for (key, value) in &librdkafka.config {
             config.set(key, value);
+        }
+        if let Some(sasl_password_path) = &librdkafka.secrets.sasl_password_path {
+            let content = std::fs::read_to_string(sasl_password_path).unwrap();
+            config.set("sasl.password", content);
         }
         // configure group.id to a unique random identifier, making sure this is an exclusive
         // consumer group not shared with any other consumer
@@ -196,7 +200,7 @@ impl SchemaTracker {
 
     pub async fn start(schema_config: &SchemaTrackerConfig) -> Result<SchemaTracker> {
         // create kafka schema definition consumer
-        let consumer_config = Self::create_schema_consumer_config(&schema_config.librdkafka_config);
+        let consumer_config = Self::create_schema_consumer_config(&schema_config.librdkafka);
         debug!(?consumer_config, "Kafka schema consumer config");
         let consumer = consumer_config.create()?;
 
@@ -205,11 +209,13 @@ impl SchemaTracker {
 
         debug!(
             kafka = %schema_config
-                .librdkafka_config
+                .librdkafka
+                .config
                 .get("bootstrap.servers")
                 .unwrap_or(&"<no bootstrap.servers specified>".to_owned()),
             group_id = %schema_config
-                .librdkafka_config
+                .librdkafka
+                .config
                 .get("group.id")
                 .unwrap_or(&"<no group.id specified>".to_owned()),
             "Starting schema tracking, will connect to Kafka",

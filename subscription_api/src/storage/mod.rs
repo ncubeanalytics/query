@@ -1,10 +1,7 @@
 use deadpool_postgres::{
-    Config as DeadpoolConfig, ManagerConfig, Pool, PoolConfig, RecyclingMethod,
+    Config as DeadpoolConfig, ManagerConfig, Pool, PoolConfig, RecyclingMethod, Runtime,
 };
-use tokio_postgres::{
-    types::{Json, ToSql},
-    NoTls,
-};
+use tokio_postgres::{types::Json, NoTls};
 
 use lib::subscription::Subscription;
 
@@ -32,8 +29,7 @@ impl Storage {
         let pool_config = Storage::new_dp_config(config);
 
         // does this pre-connect to postgres? asnwer: NO
-
-        let pool = pool_config.create_pool(NoTls)?;
+        let pool = pool_config.create_pool(Some(Runtime::Tokio1), NoTls)?;
 
         Ok(Storage { pool })
     }
@@ -170,10 +166,15 @@ impl From<&PostgresConfig> for DeadpoolConfig {
     fn from(config: &PostgresConfig) -> DeadpoolConfig {
         let mut dp_config = DeadpoolConfig::new();
         dp_config.user = Some(config.user.clone());
-        dp_config.password = config.password.clone();
+        if let Some(password_path) = &config.password_path {
+            let password = std::fs::read_to_string(password_path)
+                .expect(&format!("Failed to read file '{}'", password_path));
+            dp_config.password = Some(password);
+        }
         dp_config.host = Some(config.host.clone());
         dp_config.port = config.port;
         dp_config.dbname = Some(config.db.clone());
+        dp_config.application_name = config.application_name.clone();
 
         dp_config
     }

@@ -62,8 +62,11 @@ impl Clickhouse {
                 .map_err(|_| Error::ch_http("could not set url user"))?;
         }
 
-        url.set_password(config.password.as_deref())
-            .map_err(|_| Error::ch_http("could not set url password"))?;
+        if let Some(password_path) = &config.password_path {
+            let password = std::fs::read_to_string(password_path)?;
+            url.set_password(Some(password.as_str()))
+                .map_err(|_| Error::ch_http("could not set url password"))?;
+        }
 
         // put the configured database in the headers
         let mut headers = HeaderMap::with_capacity(1);

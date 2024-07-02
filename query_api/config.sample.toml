@@ -1,12 +1,14 @@
 [logging]
 fmt_json = false
+console = true
+otel_tracing = true
+otel_metrics = true
 
 [schema_tracker]
 topic = "schemas"
-disabled = false
 schema_service_url = "http://localhost:8089"
 
-[schema_tracker.librdkafka_config]
+[schema_tracker.librdkafka.config]
 # accepts any librdkafka configuration value
 "bootstrap.servers" = "localhost:9093"
 
@@ -15,11 +17,15 @@ host = "localhost"
 port = 1234
 database = "ncube"
 user = "ncube"
-password = "ncube"
+password_path = ""
 
 [olap_engine.azure_dw]
-ado_connection_string = "Server=tcp:host,port;Database=db;User ID=user;Password=password;Encrypt=True;TrustServerCertificate=False;Connection Timeout=30;"
+ado_connection_string_path = "" #""Server=tcp:host,port;Database=db;User ID=user;Password=password;Encrypt=True;TrustServerCertificate=False;Connection Timeout=30;"
 connection_pool_size = 10
 
-[http]
+[service]
 address = "0.0.0.0:9000"
+
+[[schema_table]]
+schema_key = "schema1"
+table = "stuff.some_table"

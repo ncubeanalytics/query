@@ -34,10 +34,10 @@ impl Server {
 
         let endpoints = Server::endpoints(core, config.default_tenant_id);
 
-        debug!(address = %config.http_address, "Starting HTTP server");
+        debug!(address = %config.address, "Starting HTTP server");
 
         let (_, server) =
-            warp::serve(endpoints).bind_with_graceful_shutdown(config.http_address, async {
+            warp::serve(endpoints).bind_with_graceful_shutdown(config.address, async {
                 if let Err(e) = close_receiver.await {
                     error!("Error receiving HTTP server close signal: {}", e);
                 }
