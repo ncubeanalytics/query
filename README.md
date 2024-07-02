@@ -43,9 +43,9 @@ cargo t
 ## Docker images
 To build docker images for the contained services:
 ```sh
-# query api
-docker build --rm -t ncube_query_api:latest -f Dockerfile.query_api .
-
-# subscription api
-docker build --rm -t ncube_subscription_api:latest -f Dockerfile.subscription_api .
+./scripts/build.sh
 ```
+
+## Run dependent services
+
+A docker compose file can be found at https://gitlab.com/n-cube/common
