@@ -1,5 +1,5 @@
 FROM rust:1.78.0-slim-bookworm AS build
-RUN apt-get update -y && apt-get install build-essential pkg-config libssl-dev -y
+RUN apt-get update -y && apt-get install build-essential pkg-config libssl-dev libpq-dev -y
 WORKDIR /usr/src/query
 COPY . .
 RUN cargo build --workspace --exclude forwarder --target x86_64-unknown-linux-gnu --release --bins
