@@ -1,0 +1,6 @@
+### Run query
+
+POST {{host}}/query/schema1
+Content-Type: application/json
+
+{"metrics": [{"op": "count"}]}

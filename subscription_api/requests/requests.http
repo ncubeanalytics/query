@@ -1,0 +1,29 @@
+### List subscriptions
+
+GET {{host}}/subscription
+
+### List subscriptions of specific schema
+
+GET {{host}}/subscription?schema_key=schema1
+
+
+
+### Create subscription
+
+POST {{host}}/subscription
+Content-Type: application/json
+
+{
+  "schema_key": "schema1",
+  "query":{"filters": [{"field": "a", "equal": "lala"}]},
+  "delivery": {
+    "type": "powerbi_push_dataset",
+    "workspace_id": "a",
+    "dataset_id": "q"
+  }
+}
+
+
+### Delete subscription
+
+DELETE {{host}}/subscription/2
