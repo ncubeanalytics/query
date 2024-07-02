@@ -24,10 +24,10 @@ where
         // start schema tracker
         let schemas = SchemaTracker::start(&config.schema_tracker).await?;
 
-        let schema_table: HashMap<i32, String> = config
+        let schema_table: HashMap<String, String> = config
             .schema_table
             .iter()
-            .map(|SchemaTable { schema_id, table }| (*schema_id, table.clone()))
+            .map(|SchemaTable { schema_key, table }| (schema_key.clone(), table.clone()))
             .collect();
 
         let core = Arc::new(Core::new(schemas, olap, schema_table));

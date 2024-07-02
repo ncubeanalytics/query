@@ -75,7 +75,7 @@ impl Server {
     async fn query_handler<O>(
         core: Arc<Core<O>>,
         tenant_id: i32,
-        schema_id: i32,
+        schema_key: String,
         body: Bytes,
     ) -> Result<impl warp::Reply, Rejection>
     where
@@ -83,7 +83,7 @@ impl Server {
     {
         let query = serde_json::from_slice(&body).map_err(Error::from)?;
         Ok(core
-            .run_query(query, tenant_id, schema_id)
+            .run_query(query, tenant_id, &schema_key)
             .await
             .map(|res| res.dump())?)
     }

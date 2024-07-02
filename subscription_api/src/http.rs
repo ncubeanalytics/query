@@ -2,7 +2,7 @@
 use serde::{Deserialize, Serialize, Serializer};
 use tokio::{sync::oneshot, task, task::JoinHandle};
 use tracing::{debug, error, info};
-use warp::http::HeaderMap;
+use warp::http::{HeaderMap, Response};
 use warp::{filters::body::BodyDeserializeError as DeserializeError, Filter, Rejection};
 
 use lib::subscription::Subscription;
@@ -20,10 +20,11 @@ pub struct Server {
     server_task_handle: JoinHandle<()>,
 }
 
-const TENANT_HEADER: &str = "X-Tenant-Id";
+// const TENANT_HEADER: &str = "X-Tenant-Id";
 
 #[derive(Debug, Deserialize, Serialize)]
 struct ListQueryParams {
+    schema_key: Option<String>,
     delivery_type: Option<String>,
     query: Option<String>,
 }
@@ -104,6 +105,7 @@ impl Server {
         Ok(core
             .list(
                 tenant_id,
+                query_params.schema_key.as_deref(),
                 query_params.delivery_type.as_deref(),
                 query_params.query.as_deref(),
             )
@@ -115,7 +117,8 @@ impl Server {
         tenant_id: i32,
         subscription: Subscription,
     ) -> Result<impl warp::Reply, Rejection> {
-        Ok(core.add(tenant_id, &subscription).await?)
+        let data = core.add(tenant_id, &subscription).await?;
+        Ok(Response::builder().status(201).body(data).unwrap())
     }
 
     async fn remove_handler(

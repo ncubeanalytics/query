@@ -31,58 +31,15 @@ use error::{Error, Result, SchemaServiceError};
 const SCHEMA_HASHMAP_INITIAL_CAPACITY: usize = 128;
 const CHAN_CAP: usize = 512;
 
-/// Schema data, in the format sent by schema_push.
 #[derive(Debug, Deserialize)]
-struct SchemaRaw {
-    id: i32,
-    tenant_id: i32,
-    revisions: Vec<Revision>,
-}
-
-/// Schema data, using a HashMap to store revisions for faster access.
-#[derive(Debug, Deserialize)]
-#[serde(from = "SchemaRaw")]
 pub struct Schema {
-    pub id: i32,
+    pub key: String,
     pub tenant_id: i32,
-    pub revisions: HashMap<u32, Revision>,
-    pub latest_revision: u32,
-}
-
-impl Schema {
-    /// Return the full latest revision, not just the latest revision number
-    /// found in `latest_revision`.
-    pub fn latest_rev(&self) -> Option<&Revision> {
-        self.revisions.get(&self.latest_revision)
-    }
-}
-
-impl From<SchemaRaw> for Schema {
-    fn from(sr: SchemaRaw) -> Schema {
-        let mut revisions = HashMap::with_capacity(sr.revisions.len());
-
-        let mut latest_revision = 0;
-
-        for revision in sr.revisions {
-            if revision.revision > latest_revision {
-                latest_revision = revision.revision;
-            }
-
-            revisions.insert(revision.revision, revision);
-        }
-
-        Schema {
-            id: sr.id,
-            tenant_id: sr.tenant_id,
-            revisions,
-            latest_revision,
-        }
-    }
+    pub revision: Revision,
 }
 
 #[derive(Debug, Deserialize)]
 struct RevisionRaw {
-    schema_id: i32,
     revision: u32,
     fields: Vec<Field>,
 }
@@ -90,7 +47,6 @@ struct RevisionRaw {
 #[derive(Debug, Deserialize)]
 #[serde(from = "RevisionRaw")]
 pub struct Revision {
-    pub schema_id: i32,
     pub revision: u32,
     pub fields: HashMap<String, Field>,
 }
@@ -104,7 +60,6 @@ impl From<RevisionRaw> for Revision {
         }
 
         Revision {
-            schema_id: rr.schema_id,
             revision: rr.revision,
             fields,
         }
@@ -260,12 +215,12 @@ impl SchemaTracker {
         Ok(())
     }
 
-    pub async fn get(&self, schema_id: i32) -> Result<Option<Arc<Schema>>> {
+    pub async fn get(&self, schema_key: &str) -> Result<Option<Arc<Schema>>> {
         let (response_tx, response_rx) = oneshot::channel();
 
         self.cmd_tx
             .send(TaskCmd::Get {
-                schema_id,
+                schema_key: schema_key.to_owned(),
                 response_tx,
             })
             .await
@@ -281,7 +236,7 @@ impl SchemaTracker {
 enum TaskCmd {
     Stop,
     Get {
-        schema_id: i32,
+        schema_key: String,
         response_tx: oneshot::Sender<Option<Arc<Schema>>>,
     },
 }
@@ -302,7 +257,7 @@ async fn query_schemas(
         .with(RetryTransientMiddleware::new_with_policy(retry_policy))
         .build();
     let mut url = schema_service_url.to_owned();
-    url.push_str("/schema?include_fields&draft=false");
+    url.push_str("/schema?include_fields&include_draft_only=false");
     let res = http_client.get(url).send().await?;
 
     let status = res.status();
@@ -352,7 +307,7 @@ async fn schema_tracker_task(
         return;
     }
 
-    debug!(%schema_service_url, "Loading initial schema definitions from schema service");
+    debug!(%schema_service_url, "Loading schema definitions from schema service");
     match query_schemas(schema_service_url).await {
         Ok(result) => {
             debug!(
@@ -360,7 +315,7 @@ async fn schema_tracker_task(
                 result.items.len()
             );
             for schema in result.items {
-                schemas.insert(schema.id, Arc::new(schema));
+                schemas.insert(schema.key.clone(), Arc::new(schema));
             }
         }
         Err(e) => {
@@ -372,7 +327,7 @@ async fn schema_tracker_task(
         }
     }
 
-    info!("Loaded all available schema definitions");
+    info!("Loaded {} schema definitions", schemas.len());
 
     let mut schema_stream = consumer.stream();
 
@@ -390,9 +345,9 @@ async fn schema_tracker_task(
 
             // handle commands
             cmd = cmd_rx.recv() => match cmd {
-                Some(TaskCmd::Get{schema_id, response_tx}) => {
-                    if response_tx.send(schemas.get(&schema_id).cloned()).is_err() {
-                        error!(%schema_id, "Could not send get schema response through oneshot channel");
+                Some(TaskCmd::Get{schema_key, response_tx}) => {
+                    if response_tx.send(schemas.get(&schema_key).cloned()).is_err() {
+                        error!(%schema_key, "Could not send get schema response through oneshot channel");
                     }
                 }
 
@@ -411,7 +366,7 @@ async fn schema_tracker_task(
 
 fn handle_new_schema_msg(
     msg: KafkaResult<BorrowedMessage<'_>>,
-    schemas: &mut HashMap<i32, Arc<Schema>>,
+    schemas: &mut HashMap<String, Arc<Schema>>,
 ) -> Result<()> {
     let msg = msg?;
 
@@ -424,12 +379,9 @@ fn handle_new_schema_msg(
     let _span_guard = log_span.enter();
 
     let schema = schema_from_message(&msg)?;
-
-    let schema_id = schema.id;
-
-    schemas.insert(schema.id, Arc::new(schema));
-
-    debug!(%schema_id, "Added schema definition");
+    let schema_key = schema.key.clone();
+    schemas.insert(schema_key.clone(), Arc::new(schema));
+    debug!(%schema_key, "Added schema definition");
 
     Ok(())
 }

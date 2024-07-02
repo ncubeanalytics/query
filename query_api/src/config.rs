@@ -23,7 +23,7 @@ pub enum OlapEngineConfig {
 
 #[derive(Debug, Deserialize)]
 pub struct SchemaTable {
-    pub schema_id: i32,
+    pub schema_key: String,
     pub table: String,
 }
 

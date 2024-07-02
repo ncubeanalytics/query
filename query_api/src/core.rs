@@ -16,14 +16,14 @@ use crate::olap::Olap;
 pub struct Core<O> {
     schemas: SchemaTracker,
     olap: O,
-    schema_table: HashMap<i32, String>,
+    schema_table: HashMap<String, String>,
 }
 
 impl<O> Core<O>
 where
     O: Olap,
 {
-    pub fn new(schemas: SchemaTracker, olap: O, schema_table: HashMap<i32, String>) -> Core<O> {
+    pub fn new(schemas: SchemaTracker, olap: O, schema_table: HashMap<String, String>) -> Core<O> {
         Core {
             schemas,
             olap,
@@ -35,24 +35,24 @@ where
         &self,
         query: Query,
         tenant_id: i32,
-        schema_id: i32,
+        schema_key: &str,
     ) -> Result<JsonValue> {
         // get the schema
         let schema = self
             .schemas
-            .get(schema_id)
+            .get(schema_key)
             .await?
-            .ok_or_else(|| ValidationError::schema_not_found(schema_id))?;
+            .ok_or_else(|| ValidationError::schema_not_found(schema_key))?;
 
         // check that schema belongs to requesting tenant
         if schema.tenant_id != tenant_id {
-            return Err(ValidationError::schema_not_found(schema_id).into());
+            return Err(ValidationError::schema_not_found(schema_key).into());
         }
 
         let table = self
             .schema_table
-            .get(&schema_id)
-            .ok_or_else(|| ValidationError::schema_not_configured(schema_id))?;
+            .get(schema_key)
+            .ok_or_else(|| ValidationError::schema_not_configured(schema_key))?;
 
         // validate the query
         let extended = validate_extend(query, &schema)?;
