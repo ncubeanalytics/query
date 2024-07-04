@@ -99,7 +99,7 @@ impl Builder {
 
         if extended_query.query.columns.is_empty() || !order {
             self.add_select_drilldowns(&extended_query.query.drilldown);
-            self.add_select_metrics(&extended_query.query.metrics);
+            self.add_metrics(&extended_query.query.metrics);
 
             return;
         }
@@ -122,7 +122,7 @@ impl Builder {
         self.sql.push_str(drilldown.final_name());
     }
 
-    fn add_select_metrics(&mut self, metrics: &[Metric]) {
+    fn add_metrics(&mut self, metrics: &[Metric]) {
         assert!(!metrics.is_empty());
 
         let mut metric_iter = metrics.iter();
