@@ -1,5 +1,7 @@
+use std::collections::HashMap;
+
 use lib::{
-    query::{Drilldown, Filter, Metric, MetricOp},
+    query::{Drilldown, Filter, Metric, MetricOp, Query},
     validate::{ExtendedQueries, ExtendedQuery},
 };
 
@@ -104,7 +106,22 @@ impl Builder {
             return;
         }
 
-        // TODO: order columns.
+        let mut columns = get_ordered_columns(&extended_query.query);
+
+        // There must be at least one column.
+        self.add_column(columns.next().unwrap());
+
+        for column in columns {
+            self.sql.push(',');
+            self.add_column(column);
+        }
+    }
+
+    fn add_column<'c>(&mut self, column: Column<'c>) {
+        match column {
+            Column::Drilldown(drilldown) => self.add_select_drilldown(drilldown),
+            Column::Metric(metric) => self.add_metric(metric),
+        }
     }
 
     /// Considering that metrics must be listed after drilldown, the list ends
@@ -277,6 +294,66 @@ impl Builder {
 
         name
     }
+}
+
+/// Column used for ordering drilldown and metrics based on query columns.
+#[derive(Debug, Clone)]
+enum Column<'c> {
+    Drilldown(&'c Drilldown),
+    Metric(&'c Metric),
+}
+
+fn get_ordered_columns<'q>(query: &'q Query) -> impl Iterator<Item = Column<'q>> {
+    assert!(!query.columns.is_empty());
+
+    // Index column positions by name.
+    let mut index: HashMap<&str, usize> = query
+        .columns
+        .iter()
+        .enumerate()
+        .map(|(i, name)| (name.as_str(), i))
+        .collect();
+
+    let final_columns_len = query.drilldown.len() + query.metrics.len();
+
+    let mut ordered_columns: Vec<Option<Column<'q>>> = Vec::with_capacity(final_columns_len);
+
+    // Prepare insertion of defined columns.
+    ordered_columns.resize(query.columns.len(), None);
+
+    // Insert each drilldown either in it's place defined in query.columns or at the
+    // end of the list.
+    for drilldown in query.drilldown.iter() {
+        let name = drilldown.final_name();
+        let column = Some(Column::Drilldown(drilldown));
+
+        if let Some(i) = index.remove(name) {
+            ordered_columns[i] = column;
+        } else {
+            ordered_columns.push(column);
+        }
+    }
+
+    // Same for metrics.
+    for metric in query.metrics.iter() {
+        let name = metric.final_name();
+        let column = Some(Column::Metric(metric));
+
+        if let Some(i) = index.remove(name.as_ref()) {
+            ordered_columns[i] = column;
+        } else {
+            ordered_columns.push(column);
+        }
+    }
+
+    // We should have exactly drilldown len + metrics len columns.
+    assert_eq!(ordered_columns.len(), final_columns_len);
+    // All defined columns should have been metrics or drilldowns which would
+    // leave index empty.
+    assert!(index.is_empty());
+
+    // Remove the Option layer.
+    ordered_columns.into_iter().map(Option::unwrap)
 }
 
 #[cfg(test)]
