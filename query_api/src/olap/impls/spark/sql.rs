@@ -371,6 +371,27 @@ mod test {
     }
 
     #[test]
+    fn test_select_drilldown() {
+        let cases = [
+            (vec![Drilldown::with_field("dd")], "dd AS dd,"),
+            (
+                vec![
+                    Drilldown::with_name("dd1_name", "dd1_field"),
+                    Drilldown::with_field("dd2"),
+                ],
+                "dd1_field AS dd1_name,dd2 AS dd2,",
+            ),
+        ];
+
+        for (drilldowns, sql) in cases {
+            let mut builder = Builder::new();
+            builder.add_select_drilldowns(&drilldowns);
+
+            assert_eq!(builder.sql, sql);
+        }
+    }
+
+    #[test]
     fn test_metric_no_filters() {
         let cases = [
             (

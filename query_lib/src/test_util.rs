@@ -8,6 +8,12 @@ impl Drilldown {
             field: field.to_string(),
         }
     }
+    pub fn with_name(name: &str, field: &str) -> Drilldown {
+        Drilldown {
+            field: field.to_string(),
+            name: Some(name.to_string()),
+        }
+    }
 }
 
 impl Metric {
