@@ -518,4 +518,88 @@ mod test {
 
         assert_eq!(builder.sql, sql);
     }
+
+    #[test]
+    #[should_panic]
+    fn test_column_ordering_empty_panics() {
+        let query = Query::with_columns(vec![], vec![], vec![]);
+
+        _ = get_ordered_columns(&query);
+    }
+
+    #[test]
+    #[should_panic]
+    fn test_column_not_found_panics() {
+        let query = Query::with_columns(
+            vec![Metric::with_name("metric_1")],
+            vec![],
+            vec!["metric_2".to_string()],
+        );
+
+        _ = get_ordered_columns(&query);
+    }
+
+    #[test]
+    fn test_column_ordering() {
+        let query = Query::with_columns(
+            vec![Metric::with_name("metric_1"), Metric::with_name("metric_2")],
+            vec![
+                Drilldown::with_field("drilldown_1"),
+                Drilldown::with_field("drilldown_2"),
+            ],
+            vec!["metric_1".to_string(), "drilldown_2".to_string()],
+        );
+
+        let ordered_columns: Vec<_> = get_ordered_columns(&query).collect();
+
+        // For some Rusty reason Column can't derive PartialEq, not even for testing,
+        // so we have to find another way to check the values.
+        match ordered_columns[0] {
+            Column::Metric(metric) => assert_eq!(metric.final_name(), "metric_1"),
+            _ => panic!("Column 0 must be metric_1."),
+        }
+
+        match ordered_columns[1] {
+            Column::Drilldown(drilldown) => assert_eq!(drilldown.final_name(), "drilldown_2"),
+            _ => panic!("Column 1 must be drilldown_2."),
+        }
+
+        match ordered_columns[2] {
+            Column::Drilldown(drilldown) => assert_eq!(drilldown.final_name(), "drilldown_1"),
+            _ => panic!("Column 2 must be drilldown_1."),
+        }
+
+        match ordered_columns[3] {
+            Column::Metric(metric) => assert_eq!(metric.final_name(), "metric_2"),
+            _ => panic!("Column 3 must be metric_2."),
+        }
+    }
+
+    #[test]
+    fn test_query_columns() {
+        let query = Query::with_columns(
+            vec![
+                Metric::with_op(MetricOp::Max {
+                    field: "max_field".to_string(),
+                }),
+                Metric::with_op(MetricOp::Sum {
+                    fields: vec!["sum_1".to_string(), "sum_2".to_string()],
+                }),
+            ],
+            vec![Drilldown::with_field("dd1"), Drilldown::with_field("dd2")],
+            vec!["max_max_field".to_string(), "dd2".to_string()],
+        );
+
+        let extended_query = ExtendedQuery {
+            query,
+            source_fields: HashMap::new(),
+        };
+
+        let sql = "MAX(max_field) AS max_max_field,dd2 AS dd2,dd1 AS dd1,SUM(sum_1+sum_2) AS sum_sum_1_sum_2";
+
+        let mut builder = Builder::new();
+        builder.add_select_columns(&extended_query, true);
+
+        assert_eq!(builder.sql, sql);
+    }
 }
