@@ -1,5 +1,7 @@
-use chrono::format;
-use lib::validate::{ExtendedQueries, ExtendedQuery};
+use lib::{
+    query::{Drilldown, Filter, Metric, MetricOp},
+    validate::{ExtendedQueries, ExtendedQuery},
+};
 
 const DEF_SQL_CAP: usize = 2048;
 
@@ -27,13 +29,15 @@ impl Builder {
 
         let (main_query, subqueries) = extended_queries.queries.split_last().unwrap();
 
-        let main_source = if !subqueries.is_empty() {
+        let main_source_name = if !subqueries.is_empty() {
+            // Add all the subqueries as CTEs.
             self.add_cte_list(subqueries, table)
         } else {
             table.to_owned()
         };
 
-        self.add_query(main_query, main_source);
+        // Add the main query respecting requested order of columns if any.
+        self.add_query(main_query, main_source_name, true);
 
         self.sql.as_str()
     }
@@ -66,13 +70,203 @@ impl Builder {
 
         self.sql.push_str(&subquery_name);
         self.sql.push_str(" AS (\n");
-        self.add_query(query, source_name);
-        self.sql.push_str("\n");
+        // Column order doesn't matter for CTEs.
+        self.add_query(query, source_name, false);
+        self.sql.push_str("\n)");
 
         subquery_name
     }
 
-    fn add_query(&mut self, query: &ExtendedQuery, source_name: String) {
+    fn add_query(
+        &mut self,
+        extended_query: &ExtendedQuery,
+        source_name: String,
+        order_columns: bool,
+    ) {
+        self.sql.push_str("SELECT ");
+        self.add_select_columns(extended_query, order_columns);
+
+        self.sql.push_str("\nFROM ");
+        self.sql.push_str(&source_name);
+    }
+
+    /// Add the list of drilldown and metric names.
+    /// If `order` will order them according to query.columns if any.
+    /// When `order` any columns outside query.columns will be appended
+    /// drilldown first, metrics second.
+    fn add_select_columns(&mut self, extended_query: &ExtendedQuery, order: bool) {
+        assert!(!extended_query.query.metrics.is_empty());
+
+        if extended_query.query.columns.is_empty() || !order {
+            self.add_select_drilldowns(&extended_query.query.drilldown);
+            self.add_select_metrics(&extended_query.query.metrics);
+
+            return;
+        }
+
+        // TODO: order columns.
+    }
+
+    /// Considering that metrics must be listed after drilldown, the list ends
+    /// with a comma.
+    fn add_select_drilldowns(&mut self, drilldowns: &[Drilldown]) {
+        for drilldown in drilldowns {
+            self.add_select_drilldown(drilldown);
+            self.sql.push(',');
+        }
+    }
+
+    fn add_select_drilldown(&mut self, drilldown: &Drilldown) {
+        self.sql.push_str(&drilldown.field);
+        self.sql.push_str(" AS ");
+        self.sql.push_str(drilldown.final_name());
+    }
+
+    fn add_select_metrics(&mut self, metrics: &[Metric]) {
+        assert!(!metrics.is_empty());
+
+        let mut metric_iter = metrics.iter();
+
+        // Add first one without a leading comma.
+        self.add_metric(metric_iter.next().unwrap());
+
+        // Add the rest with commas.
+        for metric in metric_iter {
+            self.sql.push(',');
+            self.add_metric(metric);
+        }
+    }
+
+    fn add_metric(&mut self, metric: &Metric) {
+        use MetricOp::*;
+
+        match &metric.op {
+            Avg { field } => self.add_agg_fn("AVG", &metric.filters, field),
+            Max { field } => self.add_agg_fn("MAX", &metric.filters, field),
+            Min { field } => self.add_agg_fn("MIN", &metric.filters, field),
+
+            Sum { fields } => {
+                assert!(!fields.is_empty());
+
+                self.sql.push_str("SUM(");
+
+                if metric.filters.is_empty() {
+                    self.add_fields(fields, '+');
+                } else {
+                    // Filters => CASE.
+                    self.add_case_filters(&metric.filters);
+                    self.add_fields(fields, '+');
+                    self.add_case_end();
+                }
+            }
+
+            Count {
+                approximate,
+                distinct_on,
+            } => {
+                if distinct_on.is_empty() {
+                    self.sql.push_str("COUNT(");
+
+                    if metric.filters.is_empty() {
+                        self.sql.push('*');
+                    } else {
+                        self.add_case_field(&metric.filters, "1");
+                    }
+                } else {
+                    if *approximate {
+                        self.sql.push_str("APPROX_COUNT_DISTINCT(");
+                    } else {
+                        self.sql.push_str("COUNT(DISTINCT ");
+                    }
+
+                    if metric.filters.is_empty() {
+                        // APPROX_COUNT_DISTINCT only accepts fields as the first
+                        // argument, so we must surround them with () in case there are
+                        // multiple.
+                        // For COUNT(DISTINCT it doesn't make a difference.
+                        self.add_fields_surround(&distinct_on, ',');
+                    } else {
+                        // When using CASE with multiple fields the fields must be surrounded by ().
+                        // For single fields it doesn't make a difference.
+                        self.add_case_filters(&metric.filters);
+                        self.add_fields_surround(&distinct_on, ',');
+                        self.add_case_end();
+                    }
+                }
+            }
+
+            Quantile { field, fraction } => {
+                // Spark names it "percentile", but it's practically quantile.
+                // https://spark.apache.org/docs/latest/api/sql/#percentile
+                self.add_agg_fn("PERCENTILE", &metric.filters, field);
+
+                // Add the fraction/"percentage" argument.
+                self.sql.push(',');
+                self.sql.push_str(fraction.to_string().as_str());
+            }
+
+            First { .. } | Last { .. } | Nth { .. } | ArrayAgg { .. } | StringAgg { .. } => {
+                unimplemented!()
+            }
+        }
+
+        self.sql.push_str(") AS ");
+        self.sql.push_str(metric.final_name().as_ref());
+    }
+
+    fn add_agg_fn(&mut self, fn_name: &str, filters: &[Filter], field: &str) {
+        self.sql.push_str(fn_name);
+        self.sql.push('(');
+
+        if filters.is_empty() {
+            self.sql.push_str(field);
+        } else {
+            self.add_case_field(filters, field);
+        }
+    }
+
+    fn add_case_field(&mut self, filters: &[Filter], field: &str) {
+        self.add_case_filters(filters);
+        self.sql.push_str(field);
+        self.add_case_end();
+    }
+
+    fn add_case_filters(&mut self, filters: &[Filter]) {
+        self.sql.push_str("CASE WHEN ");
+        self.add_filters(filters);
+        self.sql.push_str(" THEN ");
+    }
+
+    fn add_case_end(&mut self) {
+        self.sql.push_str(" END");
+    }
+
+    fn add_fields_surround(&mut self, fields: &[String], separator: char) {
+        self.sql.push('(');
+        self.add_fields(fields, separator);
+        self.sql.push(')');
+    }
+
+    fn add_fields(&mut self, fields: &[String], separator: char) {
+        assert!(!fields.is_empty());
+
+        let mut field_iter = fields.iter();
+
+        // Add the first without a separator.
+        self.sql.push_str(field_iter.next().unwrap());
+
+        // Add the rest with separators.
+        for field in field_iter {
+            self.sql.push(separator);
+            self.sql.push_str(field);
+        }
+    }
+
+    fn add_filters(&mut self, filters: &[Filter]) {
+        unimplemented!()
+    }
+
+    fn add_filter(&mut self, filter: &Filter) {
         unimplemented!()
     }
 
@@ -97,5 +291,93 @@ mod test {
         let mut builder = Builder::new();
 
         builder.build(ExtendedQueries { queries: vec![] }, "test");
+    }
+
+    #[test]
+    fn test_metric_no_filters() {
+        let cases = [
+            (
+                Metric::with_op(MetricOp::Sum {
+                    fields: vec!["sum_field".to_string()],
+                }),
+                "SUM(sum_field) AS sum_sum_field",
+            ),
+            (
+                Metric::with_op(MetricOp::Sum {
+                    fields: vec![
+                        "sum_field_1".to_string(),
+                        "sum_field_2".to_string(),
+                        "sum_field_3".to_string(),
+                    ],
+                }),
+                concat!(
+                    "SUM(sum_field_1+sum_field_2+sum_field_3) AS ",
+                    "sum_sum_field_1_sum_field_2_sum_field_3"
+                ),
+            ),
+            (
+                Metric::with_op(MetricOp::Avg {
+                    field: "avg_field".to_string(),
+                }),
+                "AVG(avg_field) AS avg_avg_field",
+            ),
+            (
+                Metric::with_op(MetricOp::Max {
+                    field: "max_field".to_string(),
+                }),
+                "MAX(max_field) AS max_max_field",
+            ),
+            (
+                Metric::with_op(MetricOp::Min {
+                    field: "min_field".to_string(),
+                }),
+                "MIN(min_field) AS min_min_field",
+            ),
+            (
+                Metric::with_op(MetricOp::Count {
+                    approximate: false,
+                    distinct_on: vec![],
+                }),
+                "COUNT(*) AS count",
+            ),
+            (
+                Metric::with_op(MetricOp::Count {
+                    approximate: false,
+                    distinct_on: vec!["count_field".to_string()],
+                }),
+                "COUNT(DISTINCT (count_field)) AS count_distinct_count_field",
+            ),
+            (
+                Metric::with_op(MetricOp::Count {
+                    approximate: true,
+                    distinct_on: vec![],
+                }),
+                "COUNT(*) AS count",
+            ),
+            (
+                Metric::with_op(MetricOp::Count {
+                    approximate: true,
+                    distinct_on: vec!["count_field_1".to_string(), "count_field_2".to_string()],
+                }),
+                concat!(
+                    "APPROX_COUNT_DISTINCT((count_field_1,count_field_2)) AS ",
+                    "count_distinct_approx_count_field_1_count_field_2"
+                ),
+            ),
+            (
+                Metric::with_op(MetricOp::Quantile {
+                    field: "quantile_field".to_string(),
+                    fraction: 0.3876,
+                }),
+                "PERCENTILE(quantile_field,0.3876) AS quantile_quantile_field",
+            ),
+        ];
+
+        for (metric, sql) in cases {
+            let mut builder = Builder::new();
+            builder.add_metric(&metric);
+
+            assert_eq!(builder.sql, sql);
+        }
     }
 }
