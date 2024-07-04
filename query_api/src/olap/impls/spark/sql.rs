@@ -380,4 +380,44 @@ mod test {
             assert_eq!(builder.sql, sql);
         }
     }
+
+    #[test]
+    fn test_add_metrics_no_filters() {
+        let metrics = [
+            Metric::with_op(MetricOp::Sum {
+                fields: vec!["sum_1".to_string(), "sum_2".to_string()],
+            }),
+            Metric::with_op(MetricOp::Avg {
+                field: "avg_field".to_string(),
+            }),
+            Metric::with_op(MetricOp::Max {
+                field: "max_field".to_string(),
+            }),
+            Metric::with_op(MetricOp::Min {
+                field: "min_field".to_string(),
+            }),
+            Metric::with_op(MetricOp::Count {
+                approximate: false,
+                distinct_on: vec![],
+            }),
+            Metric::with_op(MetricOp::Quantile {
+                field: "quantile_field".to_string(),
+                fraction: 0.1456,
+            }),
+        ];
+
+        let sql = concat!(
+            "SUM(sum_1+sum_2) AS sum_sum_1_sum_2,",
+            "AVG(avg_field) AS avg_avg_field,",
+            "MAX(max_field) AS max_max_field,",
+            "MIN(min_field) AS min_min_field,",
+            "COUNT(*) AS count,",
+            "PERCENTILE(quantile_field,0.1456) AS quantile_quantile_field",
+        );
+
+        let mut builder = Builder::new();
+        builder.add_metrics(&metrics);
+
+        assert_eq!(builder.sql, sql);
+    }
 }
