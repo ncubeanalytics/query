@@ -1,7 +1,7 @@
 use super::*;
 
 use lib::{
-    query::{Drilldown, Metric, MetricOp, Query},
+    query::{Drilldown, Filter, FilterKind, FilterValue, Metric, MetricOp, Query},
     validate::{ExtendedQueries, ExtendedQuery},
 };
 
@@ -165,6 +165,11 @@ fn test_add_metrics_no_filters() {
 }
 
 #[test]
+fn test_add_metrics_with_filters() {
+    todo!();
+}
+
+#[test]
 #[should_panic]
 fn test_column_ordering_empty_panics() {
     let query = Query::with_columns(vec![], vec![], vec![]);
@@ -247,4 +252,412 @@ fn test_query_columns() {
     builder.add_select_columns(&extended_query, true);
 
     assert_eq!(builder.sql, sql);
+}
+
+#[test]
+fn test_filters() {
+    let cases = [
+        // Equal.
+        (
+            Filter {
+                field: Some("equal_field".to_string()),
+                kind: FilterKind::Equal(FilterValue::Null),
+                negate: false,
+            },
+            "equal_field IS NULL",
+        ),
+        (
+            Filter {
+                field: Some("equal_field".to_string()),
+                kind: FilterKind::Equal(FilterValue::Null),
+                negate: true,
+            },
+            "equal_field IS NOT NULL",
+        ),
+        (
+            Filter {
+                field: Some("equal_field".to_string()),
+                kind: FilterKind::Equal(FilterValue::Text("equal_value".to_string())),
+                negate: false,
+            },
+            "equal_field=\"equal_value\"",
+        ),
+        (
+            Filter {
+                field: Some("equal_field".to_string()),
+                kind: FilterKind::Equal(FilterValue::Number(5.45)),
+                negate: true,
+            },
+            "equal_field!=5.45",
+        ),
+        (
+            Filter {
+                field: Some("equal_field".to_string()),
+                kind: FilterKind::Equal(FilterValue::Boolean(true)),
+                negate: false,
+            },
+            "equal_field=true",
+        ),
+        // In.
+        (
+            Filter {
+                field: Some("in_field".to_string()),
+                kind: FilterKind::In(vec![FilterValue::Number(11.23), FilterValue::Number(46.0)]),
+                negate: false,
+            },
+            "in_field IN(11.23,46)",
+        ),
+        (
+            Filter {
+                field: Some("in_field".to_string()),
+                kind: FilterKind::In(vec![FilterValue::Null, FilterValue::Number(11.23)]),
+                negate: false,
+            },
+            "(in_field IN(11.23) OR in_field IS NULL)",
+        ),
+        (
+            Filter {
+                field: Some("in_field".to_string()),
+                kind: FilterKind::In(vec![FilterValue::Number(11.23)]),
+                negate: true,
+            },
+            "(NOT in_field IN(11.23) OR in_field IS NULL)",
+        ),
+        (
+            Filter {
+                field: Some("in_field".to_string()),
+                kind: FilterKind::In(vec![
+                    FilterValue::Number(11.23),
+                    FilterValue::Null,
+                    FilterValue::Number(56.78),
+                ]),
+                negate: true,
+            },
+            "NOT(in_field IN(11.23,56.78) OR in_field IS NULL)",
+        ),
+        (
+            Filter {
+                field: Some("in_field".to_string()),
+                kind: FilterKind::In(vec![FilterValue::Null, FilterValue::Null]),
+                negate: false,
+            },
+            "in_field IS NULL",
+        ),
+        (
+            Filter {
+                field: Some("in_field".to_string()),
+                kind: FilterKind::In(vec![FilterValue::Null, FilterValue::Null]),
+                negate: true,
+            },
+            "in_field IS NOT NULL",
+        ),
+        // Comparators.
+        (
+            Filter {
+                field: Some("lt_field".to_string()),
+                kind: FilterKind::Lt(FilterValue::Text("value".to_string())),
+                negate: false,
+            },
+            "lt_field<\"value\"",
+        ),
+        (
+            Filter {
+                field: Some("lt_field".to_string()),
+                kind: FilterKind::Lt(FilterValue::Text("value".to_string())),
+                negate: true,
+            },
+            "NOT lt_field<\"value\"",
+        ),
+        (
+            Filter {
+                field: Some("lte_field".to_string()),
+                kind: FilterKind::Lte(FilterValue::Number(56.65)),
+                negate: false,
+            },
+            "lte_field<=56.65",
+        ),
+        (
+            Filter {
+                field: Some("lte_field".to_string()),
+                kind: FilterKind::Lte(FilterValue::Number(56.65)),
+                negate: true,
+            },
+            "NOT lte_field<=56.65",
+        ),
+        (
+            Filter {
+                field: Some("gt_field".to_string()),
+                kind: FilterKind::Gt(FilterValue::Number(444.)),
+                negate: false,
+            },
+            "gt_field>444",
+        ),
+        (
+            Filter {
+                field: Some("gt_field".to_string()),
+                kind: FilterKind::Gt(FilterValue::Number(444.)),
+                negate: true,
+            },
+            "NOT gt_field>444",
+        ),
+        (
+            Filter {
+                field: Some("gte_field".to_string()),
+                kind: FilterKind::Gte(FilterValue::Number(123.321)),
+                negate: false,
+            },
+            "gte_field>=123.321",
+        ),
+        (
+            Filter {
+                field: Some("gte_field".to_string()),
+                kind: FilterKind::Gte(FilterValue::Number(123.321)),
+                negate: true,
+            },
+            "NOT gte_field>=123.321",
+        ),
+        // Range.
+        (
+            Filter {
+                field: Some("range_field".to_string()),
+                kind: FilterKind::Range([FilterValue::Number(20.), FilterValue::Number(31.1)]),
+                negate: false,
+            },
+            "range_field BETWEEN 20 AND 31.1",
+        ),
+        (
+            Filter {
+                field: Some("range_field".to_string()),
+                kind: FilterKind::Range([FilterValue::Number(20.), FilterValue::Number(31.1)]),
+                negate: true,
+            },
+            "range_field NOT BETWEEN 20 AND 31.1",
+        ),
+        // Text patterns.
+        (
+            Filter {
+                field: Some("sw_field".to_string()),
+                kind: FilterKind::StartsWith("pat".to_string()),
+                negate: false,
+            },
+            "sw_field ILIKE \"pat%\"",
+        ),
+        (
+            Filter {
+                field: Some("sw_field".to_string()),
+                kind: FilterKind::StartsWith("pat".to_string()),
+                negate: true,
+            },
+            "sw_field NOT ILIKE \"pat%\"",
+        ),
+        (
+            Filter {
+                field: Some("contain_field".to_string()),
+                kind: FilterKind::Contains("pat".to_string()),
+                negate: false,
+            },
+            "contain_field ILIKE \"%pat%\"",
+        ),
+        (
+            Filter {
+                field: Some("contain_field".to_string()),
+                kind: FilterKind::Contains("pat".to_string()),
+                negate: true,
+            },
+            "contain_field NOT ILIKE \"%pat%\"",
+        ),
+        // Combinators.
+        (
+            Filter {
+                field: None,
+                kind: FilterKind::And(vec![
+                    Filter {
+                        field: Some("equal_field".to_string()),
+                        kind: FilterKind::Equal(FilterValue::Null),
+                        negate: true,
+                    },
+                    Filter {
+                        field: Some("lte_field".to_string()),
+                        kind: FilterKind::Lte(FilterValue::Number(1.)),
+                        negate: false,
+                    },
+                ]),
+                negate: false,
+            },
+            "(equal_field IS NOT NULL AND lte_field<=1)",
+        ),
+        (
+            Filter {
+                field: None,
+                kind: FilterKind::And(vec![
+                    Filter {
+                        field: Some("equal_field".to_string()),
+                        kind: FilterKind::Equal(FilterValue::Null),
+                        negate: true,
+                    },
+                    Filter {
+                        field: Some("lte_field".to_string()),
+                        kind: FilterKind::Lte(FilterValue::Number(1.)),
+                        negate: false,
+                    },
+                ]),
+                negate: true,
+            },
+            "NOT(equal_field IS NOT NULL AND lte_field<=1)",
+        ),
+        (
+            Filter {
+                field: None,
+                kind: FilterKind::Or(vec![
+                    Filter {
+                        field: Some("equal_field".to_string()),
+                        kind: FilterKind::Equal(FilterValue::Null),
+                        negate: true,
+                    },
+                    Filter {
+                        field: Some("lte_field".to_string()),
+                        kind: FilterKind::Lte(FilterValue::Number(1.)),
+                        negate: false,
+                    },
+                ]),
+                negate: false,
+            },
+            "(equal_field IS NOT NULL OR lte_field<=1)",
+        ),
+        (
+            Filter {
+                field: None,
+                kind: FilterKind::Or(vec![
+                    Filter {
+                        field: Some("equal_field".to_string()),
+                        kind: FilterKind::Equal(FilterValue::Null),
+                        negate: true,
+                    },
+                    Filter {
+                        field: Some("lte_field".to_string()),
+                        kind: FilterKind::Lte(FilterValue::Number(1.)),
+                        negate: false,
+                    },
+                ]),
+                negate: true,
+            },
+            "NOT(equal_field IS NOT NULL OR lte_field<=1)",
+        ),
+        // Everything.
+        (
+            Filter {
+                field: None,
+                kind: FilterKind::Or(vec![
+                    Filter {
+                        field: Some("equal_field".to_string()),
+                        kind: FilterKind::Equal(FilterValue::Boolean(true)),
+                        negate: true,
+                    },
+                    Filter {
+                        field: None,
+                        kind: FilterKind::And(vec![
+                            Filter {
+                                field: Some("lt_field".to_string()),
+                                kind: FilterKind::Lt(FilterValue::Number(23.)),
+                                negate: true,
+                            },
+                            Filter {
+                                field: None,
+                                kind: FilterKind::Or(vec![
+                                    Filter {
+                                        field: Some("gt_field".to_string()),
+                                        kind: FilterKind::Gt(FilterValue::Number(2.)),
+                                        negate: false,
+                                    },
+                                    Filter {
+                                        field: Some("gte_field".to_string()),
+                                        kind: FilterKind::Gte(FilterValue::Number(3.)),
+                                        negate: true,
+                                    },
+                                ]),
+                                negate: false,
+                            },
+                            Filter {
+                                field: None,
+                                kind: FilterKind::And(vec![
+                                    Filter {
+                                        field: Some("range1_field".to_string()),
+                                        kind: FilterKind::Range([
+                                            FilterValue::Text("start".to_string()),
+                                            FilterValue::Text("end".to_string()),
+                                        ]),
+                                        negate: true,
+                                    },
+                                    Filter {
+                                        field: Some("range2_field".to_string()),
+                                        kind: FilterKind::Range([
+                                            FilterValue::Number(1.),
+                                            FilterValue::Number(2.),
+                                        ]),
+                                        negate: false,
+                                    },
+                                ]),
+                                negate: false,
+                            },
+                            Filter {
+                                field: Some("lte_field".to_string()),
+                                kind: FilterKind::Lte(FilterValue::Number(45.)),
+                                negate: false,
+                            },
+                        ]),
+                        negate: true,
+                    },
+                    Filter {
+                        field: Some("in_field".to_string()),
+                        kind: FilterKind::In(vec![
+                            FilterValue::Number(1.),
+                            FilterValue::Number(2.),
+                        ]),
+                        negate: true,
+                    },
+                    Filter {
+                        field: None,
+                        kind: FilterKind::Or(vec![
+                            Filter {
+                                field: Some("sw_field".to_string()),
+                                kind: FilterKind::StartsWith("start".to_string()),
+                                negate: true,
+                            },
+                            Filter {
+                                field: Some("contains_field".to_string()),
+                                kind: FilterKind::Contains("contain".to_string()),
+                                negate: false,
+                            },
+                        ]),
+                        negate: true,
+                    },
+                ]),
+                negate: false,
+            },
+            "\
+            (equal_field!=true OR \
+            NOT(\
+                NOT lt_field<23 AND \
+                (\
+                    gt_field>2 OR \
+                    NOT gte_field>=3\
+                ) AND \
+                (\
+                    range1_field NOT BETWEEN \"start\" AND \"end\" AND \
+                    range2_field BETWEEN 1 AND 2\
+                ) AND \
+                lte_field<=45\
+            ) OR \
+            (NOT in_field IN(1,2) OR in_field IS NULL) OR \
+            NOT(sw_field NOT ILIKE \"start%\" OR contains_field ILIKE \"%contain%\"))\
+            ",
+        ),
+    ];
+
+    for (filter, sql) in cases {
+        let mut builder = Builder::new();
+        builder.add_filter(&filter);
+
+        assert_eq!(builder.sql, sql);
+    }
 }

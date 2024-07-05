@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use lib::{
-    query::{Drilldown, Filter, Metric, MetricOp, Query},
+    query::{Drilldown, Filter, FilterKind, FilterValue, Metric, MetricOp, Query},
     validate::{ExtendedQueries, ExtendedQuery},
 };
 
@@ -250,7 +250,7 @@ impl Builder {
 
     fn add_case_filters(&mut self, filters: &[Filter]) {
         self.sql.push_str("CASE WHEN ");
-        self.add_filters(filters);
+        self.add_filters(filters, FilterSeparator::And);
         self.sql.push_str(" THEN ");
     }
 
@@ -279,12 +279,213 @@ impl Builder {
         }
     }
 
-    fn add_filters(&mut self, filters: &[Filter]) {
-        unimplemented!()
+    fn add_filters(&mut self, filters: &[Filter], separator: FilterSeparator) {
+        assert!(!filters.is_empty());
+
+        let mut filter_iter = filters.iter();
+
+        self.add_filter(filter_iter.next().unwrap());
+
+        let separator = separator.as_str();
+        for filter in filter_iter {
+            self.sql.push_str(separator);
+            self.add_filter(filter);
+        }
     }
 
     fn add_filter(&mut self, filter: &Filter) {
-        unimplemented!()
+        use FilterKind::*;
+
+        match &filter.kind {
+            Equal(value) => {
+                self.sql.push_str(filter.field.as_ref().unwrap());
+
+                if value.is_null() {
+                    self.add_is_null(filter.negate);
+                } else {
+                    if filter.negate {
+                        self.sql.push('!');
+                    }
+                    self.sql.push('=');
+                    self.add_filter_value(&value);
+                }
+            }
+
+            In(values) => {
+                // NULL being special we need to know beforehand if it is found
+                // in the value list. Depending on that we will generate the SQL:
+                // In(val) => field IN(val)
+                // In(val, null) => (field IN(val) OR field IS NULL)
+                // Not In(val) => (NOT field IN(val) OR field IS NULL)
+                // Not In(val, null) => NOT(field IN(val) OR field IS NULL)
+                // In(null) => field IS NULL
+                // Not In(null) => field IS NOT NULL
+
+                let mut contain_null = false;
+                let mut non_null_values: Vec<&FilterValue> = Vec::with_capacity(values.len());
+                for value in values.iter() {
+                    if value.is_null() {
+                        contain_null = true;
+                    } else {
+                        non_null_values.push(value);
+                    }
+                }
+
+                let field_name = filter.field.as_ref().unwrap();
+
+                if non_null_values.is_empty() {
+                    // Since values can't be empty there must at least be null values.
+                    assert!(contain_null);
+
+                    // If values only contain null this practically turns into
+                    // Equal:
+                    // In(null) => field IS NULL
+                    // Not In(null) => field IS NOT NULL
+                    self.sql.push_str(field_name);
+                    self.add_is_null(filter.negate);
+                } else {
+                    let mut or_is_null = true;
+
+                    if filter.negate {
+                        if contain_null {
+                            // Not In(val, null) => NOT(field IN(val) OR field IS NULL)
+                            self.sql.push_str("NOT(");
+                        } else {
+                            // Not In(val) => (NOT field IN(val) OR field IS NULL)
+                            self.sql.push_str("(NOT ");
+                        }
+                    } else if contain_null {
+                        // In(val, null) => (field IN(val) OR field IS NULL)
+                        self.sql.push('(');
+                    } else {
+                        // In(val) => field IN(val)
+                        or_is_null = false;
+                    }
+
+                    self.sql.push_str(field_name);
+                    self.sql.push_str(" IN(");
+                    self.add_filter_values(&non_null_values);
+                    self.sql.push(')');
+
+                    if or_is_null {
+                        self.sql.push_str(" OR ");
+                        self.sql.push_str(field_name);
+                        self.sql.push_str(" IS NULL)");
+                    }
+                }
+            }
+
+            Lt(value) => self.add_comparison_filter(filter, value, "<"),
+            Lte(value) => self.add_comparison_filter(filter, value, "<="),
+            Gt(value) => self.add_comparison_filter(filter, value, ">"),
+            Gte(value) => self.add_comparison_filter(filter, value, ">="),
+
+            Range([lower_end, upper_end]) => {
+                // field [NOT] BETWEEN lower_end AND upper_end
+
+                self.sql.push_str(filter.field.as_ref().unwrap());
+                if filter.negate {
+                    self.sql.push_str(" NOT");
+                }
+                self.sql.push_str(" BETWEEN ");
+                self.add_filter_value(lower_end);
+                self.sql.push_str(" AND ");
+                self.add_filter_value(upper_end);
+            }
+
+            StartsWith(pattern) => self.add_ilike_filter(filter, pattern, false),
+            Contains(pattern) => self.add_ilike_filter(filter, pattern, true),
+
+            And(filters) => {
+                self.add_combinator_filter(filter.negate, filters, FilterSeparator::And);
+            }
+            Or(filters) => {
+                self.add_combinator_filter(filter.negate, filters, FilterSeparator::Or);
+            }
+
+            _ => unimplemented!(),
+        }
+    }
+
+    fn add_combinator_filter(
+        &mut self,
+        negate: bool,
+        subfilters: &[Filter],
+        separator: FilterSeparator,
+    ) {
+        if negate {
+            self.sql.push_str("NOT");
+        }
+
+        self.sql.push('(');
+        self.add_filters(subfilters, separator);
+        self.sql.push(')');
+    }
+
+    fn add_comparison_filter(&mut self, filter: &Filter, value: &FilterValue, comparator: &str) {
+        if filter.negate {
+            self.sql.push_str("NOT ");
+        }
+
+        self.sql.push_str(filter.field.as_ref().unwrap());
+        self.sql.push_str(comparator);
+        self.add_filter_value(value);
+    }
+
+    fn add_ilike_filter(&mut self, filter: &Filter, pattern: &str, contains: bool) {
+        // field [NOT] ILIKE "[%]<s>%"
+
+        self.sql.push_str(filter.field.as_ref().unwrap());
+
+        if filter.negate {
+            self.sql.push_str(" NOT");
+        }
+
+        self.sql.push_str(" ILIKE \"");
+        if contains {
+            self.sql.push('%');
+        }
+
+        self.sql.push_str(pattern);
+        self.sql.push_str("%\"");
+    }
+
+    fn add_filter_values(&mut self, values: &[&FilterValue]) {
+        assert!(!values.is_empty());
+
+        let mut value_iter = values.iter();
+
+        // Add first one without a comma.
+        self.add_filter_value(value_iter.next().unwrap());
+
+        // Add the rest with commas.
+        for value in value_iter {
+            self.sql.push(',');
+            self.add_filter_value(value);
+        }
+    }
+
+    fn add_filter_value(&mut self, value: &FilterValue) {
+        use FilterValue::*;
+
+        match value {
+            Null => unreachable!("Filter NULL values must be handled separately."),
+            Text(t) => {
+                self.sql.push('"');
+                self.sql.push_str(t);
+                self.sql.push('"');
+            }
+            Number(n) => self.sql.push_str(n.to_string().as_str()),
+            Boolean(b) => self.sql.push_str(if *b { "true" } else { "false" }),
+        }
+    }
+
+    fn add_is_null(&mut self, negate: bool) {
+        self.sql.push_str(" IS");
+        if negate {
+            self.sql.push_str(" NOT");
+        }
+        self.sql.push_str(" NULL");
     }
 
     fn next_subquery_name(&mut self) -> String {
@@ -293,6 +494,25 @@ impl Builder {
         self.subquery_counter += 1;
 
         name
+    }
+}
+
+enum FilterSeparator {
+    And,
+    Or,
+}
+
+impl FilterSeparator {
+    const AND: &'static str = " AND ";
+    const OR: &'static str = " OR ";
+
+    fn as_str(&self) -> &str {
+        use FilterSeparator::*;
+
+        match self {
+            And => Self::AND,
+            Or => Self::OR,
+        }
     }
 }
 
