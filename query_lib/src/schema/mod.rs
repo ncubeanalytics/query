@@ -156,7 +156,6 @@ impl SchemaTracker {
     pub async fn start(schema_config: &SchemaTrackerConfig) -> Result<SchemaTracker> {
         // create kafka schema definition consumer
         let consumer_config = Self::create_schema_consumer_config(&schema_config.librdkafka);
-        debug!(?consumer_config, "Kafka schema consumer config");
         let consumer = consumer_config.create()?;
 
         let (cmd_tx, cmd_rx) = mpsc::channel(CHAN_CAP);
@@ -168,11 +167,6 @@ impl SchemaTracker {
                 .config
                 .get("bootstrap.servers")
                 .unwrap_or(&"<no bootstrap.servers specified>".to_owned()),
-            group_id = %schema_config
-                .librdkafka
-                .config
-                .get("group.id")
-                .unwrap_or(&"<no group.id specified>".to_owned()),
             "Starting schema tracking, will connect to Kafka",
         );
 
