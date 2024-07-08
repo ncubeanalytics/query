@@ -50,7 +50,7 @@ impl Builder {
     fn add_cte_list(&mut self, subqueries: &[ExtendedQuery], table: &str) -> String {
         assert!(!subqueries.is_empty());
 
-        self.sql.push_str("WITH\n");
+        self.sql.push_str("WITH ");
 
         let mut source_name = table.to_owned();
 
@@ -59,11 +59,9 @@ impl Builder {
         source_name = self.add_cte(&subquery_iter.next().unwrap().query, source_name);
 
         for subquery in subquery_iter {
-            self.sql.push_str(",\n");
+            self.sql.push_str(",");
             source_name = self.add_cte(&subquery.query, source_name);
         }
-
-        self.sql.push('\n');
 
         source_name
     }
@@ -73,10 +71,10 @@ impl Builder {
         let subquery_name = self.next_subquery_name();
 
         self.sql.push_str(&subquery_name);
-        self.sql.push_str(" AS (\n");
+        self.sql.push_str(" AS(");
         // Column order doesn't matter for CTEs.
         self.add_query(query, source_name, false);
-        self.sql.push_str("\n)");
+        self.sql.push(')');
 
         subquery_name
     }
