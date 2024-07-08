@@ -37,7 +37,7 @@ fn test_select_drilldown() {
 }
 
 #[test]
-fn test_metric_no_filters() {
+fn test_add_metric_no_filters() {
     let cases = [
         (
             Metric::with_op(MetricOp::Sum {
@@ -727,6 +727,7 @@ fn test_filters() {
                     },
                     Filter {
                         field: None,
+                        negate: true,
                         kind: FilterKind::And(vec![
                             Filter {
                                 field: Some("lt_field".to_string()),
@@ -735,6 +736,7 @@ fn test_filters() {
                             },
                             Filter {
                                 field: None,
+                                negate: false,
                                 kind: FilterKind::Or(vec![
                                     Filter {
                                         field: Some("gt_field".to_string()),
@@ -747,10 +749,10 @@ fn test_filters() {
                                         negate: true,
                                     },
                                 ]),
-                                negate: false,
                             },
                             Filter {
                                 field: None,
+                                negate: false,
                                 kind: FilterKind::And(vec![
                                     Filter {
                                         field: Some("range1_field".to_string()),
@@ -769,7 +771,6 @@ fn test_filters() {
                                         negate: false,
                                     },
                                 ]),
-                                negate: false,
                             },
                             Filter {
                                 field: Some("lte_field".to_string()),
@@ -777,7 +778,6 @@ fn test_filters() {
                                 negate: false,
                             },
                         ]),
-                        negate: true,
                     },
                     Filter {
                         field: Some("in_field".to_string()),
@@ -789,6 +789,7 @@ fn test_filters() {
                     },
                     Filter {
                         field: None,
+                        negate: true,
                         kind: FilterKind::Or(vec![
                             Filter {
                                 field: Some("sw_field".to_string()),
@@ -801,7 +802,6 @@ fn test_filters() {
                                 negate: false,
                             },
                         ]),
-                        negate: true,
                     },
                 ]),
                 negate: false,
