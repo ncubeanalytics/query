@@ -125,6 +125,127 @@ fn test_metric_no_filters() {
 }
 
 #[test]
+fn test_add_metric_with_filters() {
+    let cases = [
+        (
+            Metric {
+                name: Some("sum_metric".to_string()),
+                op: MetricOp::Sum {
+                    fields: vec!["field_1".to_string(), "field_2".to_string()],
+                },
+                filters: vec![Filter {
+                    field: Some("eq_field".to_string()),
+                    kind: FilterKind::Equal(FilterValue::Null),
+                    negate: true,
+                }],
+            },
+            "SUM(CASE WHEN eq_field IS NOT NULL THEN field_1+field_2 END) AS sum_metric",
+        ),
+        (
+            Metric {
+                name: Some("avg_metric".to_string()),
+                op: MetricOp::Avg {
+                    field: "field".to_string(),
+                },
+                filters: vec![Filter {
+                    field: Some("range_field".to_string()),
+                    kind: FilterKind::Range([FilterValue::Number(1.2), FilterValue::Number(3.3)]),
+                    negate: false,
+                }],
+            },
+            "AVG(CASE WHEN range_field BETWEEN 1.2 AND 3.3 THEN field END) AS avg_metric",
+        ),
+        (
+            Metric {
+                name: Some("count_metric".to_string()),
+                op: MetricOp::Count {
+                    approximate: false,
+                    distinct_on: vec![],
+                },
+                filters: vec![Filter {
+                    field: Some("in_field".to_string()),
+                    kind: FilterKind::In(vec![FilterValue::Null, FilterValue::Number(20.)]),
+                    negate: false,
+                }],
+            },
+            "COUNT(CASE WHEN (in_field IN(20) OR in_field IS NULL) THEN 1 END) AS count_metric",
+        ),
+        (
+            Metric {
+                name: Some("quantile_metric".to_string()),
+                op: MetricOp::Quantile {
+                    field: "field".to_string(),
+                    fraction: 0.2,
+                },
+                filters: vec![
+                    Filter {
+                        field: None,
+                        negate: true,
+                        kind: FilterKind::Or(vec![
+                            Filter {
+                                field: Some("lt_field".to_string()),
+                                kind: FilterKind::Lt(FilterValue::Number(20.3)),
+                                negate: true,
+                            },
+                            Filter {
+                                field: Some("gt_field".to_string()),
+                                kind: FilterKind::Gt(FilterValue::Number(21.)),
+                                negate: false,
+                            },
+                        ]),
+                    },
+                    Filter {
+                        field: Some("contains_field".to_string()),
+                        kind: FilterKind::Contains("testing".to_string()),
+                        negate: true,
+                    },
+                    Filter {
+                        field: None,
+                        negate: false,
+                        kind: FilterKind::And(vec![
+                            Filter {
+                                field: Some("lte_field".to_string()),
+                                kind: FilterKind::Lte(FilterValue::Number(8.3)),
+                                negate: false,
+                            },
+                            Filter {
+                                field: Some("gte_field".to_string()),
+                                kind: FilterKind::Gte(FilterValue::Number(89.32)),
+                                negate: false,
+                            },
+                        ]),
+                    },
+                    Filter {
+                        field: Some("sw_field".to_string()),
+                        kind: FilterKind::StartsWith("test".to_string()),
+                        negate: false,
+                    },
+                ],
+            },
+            "PERCENTILE(CASE WHEN \
+                NOT(\
+                    NOT lt_field<20.3 OR \
+                    gt_field>21\
+                ) AND \
+                contains_field NOT ILIKE \"%testing%\" AND \
+                (\
+                    lte_field<=8.3 AND \
+                    gte_field>=89.32\
+                ) AND \
+                sw_field ILIKE \"test%\" \
+            THEN field END,0.2) AS quantile_metric",
+        ),
+    ];
+
+    for (metric, sql) in cases {
+        let mut builder = Builder::new();
+        builder.add_metric(&metric);
+
+        assert_eq!(builder.sql, sql);
+    }
+}
+
+#[test]
 fn test_add_metrics_no_filters() {
     let metrics = [
         Metric::with_op(MetricOp::Sum {
@@ -166,7 +287,58 @@ fn test_add_metrics_no_filters() {
 
 #[test]
 fn test_add_metrics_with_filters() {
-    todo!();
+    let metrics = [
+        Metric {
+            name: Some("avg_metric".to_string()),
+            op: MetricOp::Avg {
+                field: "avg_field".to_string(),
+            },
+            filters: vec![Filter {
+                field: Some("lt_field".to_string()),
+                kind: FilterKind::Lt(FilterValue::Number(50.)),
+                negate: false,
+            }],
+        },
+        Metric {
+            name: Some("sum_metric".to_string()),
+            op: MetricOp::Sum {
+                fields: vec!["sum_field".to_string()],
+            },
+            filters: vec![Filter {
+                field: Some("lte_field".to_string()),
+                kind: FilterKind::Lte(FilterValue::Number(89.)),
+                negate: false,
+            }],
+        },
+        Metric::with_op(MetricOp::Max {
+            field: "max_field".to_string(),
+        }),
+        Metric {
+            name: Some("count_metric".to_string()),
+            op: MetricOp::Count {
+                approximate: false,
+                distinct_on: vec!["distinct_field".to_string()],
+            },
+            filters: vec![Filter {
+                field: Some("range_field".to_string()),
+                kind: FilterKind::Range([FilterValue::Number(20.), FilterValue::Number(30.)]),
+                negate: false,
+            }],
+        },
+    ];
+
+    let sql = concat!(
+        "AVG(CASE WHEN lt_field<50 THEN avg_field END) AS avg_metric,",
+        "SUM(CASE WHEN lte_field<=89 THEN sum_field END) AS sum_metric,",
+        "MAX(max_field) AS max_max_field,",
+        "COUNT(DISTINCT CASE WHEN range_field BETWEEN 20 AND 30 THEN (distinct_field) END) ",
+        "AS count_metric",
+    );
+
+    let mut builder = Builder::new();
+    builder.add_metrics(&metrics);
+
+    assert_eq!(builder.sql, sql);
 }
 
 #[test]
