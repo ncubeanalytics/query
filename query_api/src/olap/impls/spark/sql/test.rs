@@ -4,8 +4,13 @@ use lib::{
     query::{
         Direction, Drilldown, Filter, FilterKind, FilterValue, Metric, MetricOp, Nulls, Query, Sort,
     },
-    validate::ExtendedQueries,
+    schema::DataType,
+    validate::{validate_extend, ExtendedQueries},
 };
+
+use pretty_assertions::assert_eq;
+
+use lib::schema::Schema;
 
 #[test]
 #[should_panic]
@@ -904,5 +909,276 @@ fn test_add_order_by() {
         builder.add_order_by(&sorts);
 
         assert_eq!(builder.sql, sql);
+    }
+}
+
+#[test]
+fn test_full_query() {
+    let table_name = "table";
+
+    let cases = [
+        (
+            Schema::with_fields(&[("field", DataType::Number)]),
+            Query::with_metric_ops(vec![MetricOp::Max {
+                field: "field".to_string(),
+            }]),
+            "SELECT MAX(field) AS max_field\nFROM table",
+        ),
+        (
+            Schema::with_fields(&[("field", DataType::Number)]),
+            Query::with_filters(
+                vec![MetricOp::Min {
+                    field: "field".to_string(),
+                }],
+                vec![Filter {
+                    field: Some("field".to_string()),
+                    kind: FilterKind::Gt(FilterValue::Number(21.)),
+                    negate: true,
+                }],
+            ),
+            concat!(
+                "SELECT MIN(field) AS min_field\n",
+                "FROM table\n",
+                "WHERE NOT field>21"
+            ),
+        ),
+        (
+            Schema::with_fields(&[
+                ("sum_field", DataType::Number),
+                ("count_field", DataType::Boolean),
+                ("dd1", DataType::Text),
+                ("dd2", DataType::Timestamp),
+            ]),
+            Query::with_columns(
+                vec![
+                    Metric::with_op(MetricOp::Sum {
+                        fields: vec!["sum_field".to_string()],
+                    }),
+                    Metric::with_op(MetricOp::Count {
+                        approximate: false,
+                        distinct_on: vec!["count_field".to_string()],
+                    }),
+                ],
+                vec![Drilldown::with_field("dd1"), Drilldown::with_field("dd2")],
+                vec!["count_distinct_count_field".to_string(), "dd2".to_string()],
+            ),
+            concat!(
+                "SELECT ",
+                "COUNT(DISTINCT (count_field)) AS count_distinct_count_field,",
+                "dd2 AS dd2,",
+                "dd1 AS dd1,",
+                "SUM(sum_field) AS sum_sum_field\n",
+                "FROM table\n",
+                "GROUP BY dd1,dd2"
+            ),
+        ),
+        (
+            Schema::with_fields(&[("field", DataType::Number)]),
+            Query::with_sort(
+                vec![MetricOp::Avg {
+                    field: "field".to_string(),
+                }],
+                vec![Sort {
+                    field: "avg_field".to_string(),
+                    direction: Direction::Desc,
+                    nulls: Nulls::First,
+                }],
+            ),
+            "SELECT AVG(field) AS avg_field\nFROM table\nORDER BY avg_field DESC NULLS FIRST",
+        ),
+        (
+            Schema::with_fields(&[("field", DataType::Text)]),
+            Query::with_limit(
+                vec![MetricOp::Min {
+                    field: "field".to_string(),
+                }],
+                78954,
+            ),
+            "SELECT MIN(field) AS min_field\nFROM table\nLIMIT 78954",
+        ),
+        (
+            Schema::with_fields(&[("number", DataType::Number), ("text", DataType::Text)]),
+            Query::with_source(
+                vec![MetricOp::Max {
+                    field: "sum_avg_number_count_distinct_text".to_string(),
+                }],
+                Query::with_source(
+                    vec![MetricOp::Sum {
+                        fields: vec!["avg_number".to_string(), "count_distinct_text".to_string()],
+                    }],
+                    Query::with_metric_ops(vec![
+                        MetricOp::Avg {
+                            field: "number".to_string(),
+                        },
+                        MetricOp::Count {
+                            approximate: false,
+                            distinct_on: vec!["text".to_string()],
+                        },
+                    ]),
+                ),
+            ),
+            concat!(
+                "WITH subquery_0 AS(",
+                "SELECT AVG(number) AS avg_number,COUNT(DISTINCT (text)) AS count_distinct_text",
+                "\nFROM table),",
+                "subquery_1 AS(",
+                "SELECT SUM(avg_number+count_distinct_text) AS sum_avg_number_count_distinct_text",
+                "\nFROM subquery_0)",
+                "SELECT MAX(sum_avg_number_count_distinct_text) AS ",
+                "max_sum_avg_number_count_distinct_text",
+                "\nFROM subquery_1",
+            ),
+        ),
+        (
+            Schema::with_fields(&[
+                ("avg_field", DataType::Number),
+                ("quantile_field", DataType::Timestamp),
+                ("count_field_1", DataType::Number),
+                ("count_field_2", DataType::Number),
+                ("dd1", DataType::Text),
+                ("dd2", DataType::Text),
+                ("dd3", DataType::Text),
+                ("eq_field", DataType::Text),
+                ("contains_field", DataType::Text),
+                ("in_field", DataType::Timestamp),
+                ("range_field", DataType::Number),
+            ]),
+            Query {
+                metrics: vec![
+                    Metric {
+                        name: Some("avg_metric".to_string()),
+                        op: MetricOp::Avg {
+                            field: "avg_field".to_string(),
+                        },
+                        filters: vec![Filter {
+                            field: Some("avg_field".to_string()),
+                            negate: true,
+                            kind: FilterKind::Range([
+                                FilterValue::Number(78.654),
+                                FilterValue::Number(652.4),
+                            ]),
+                        }],
+                    },
+                    Metric {
+                        name: Some("quantile_metric".to_string()),
+                        op: MetricOp::Quantile {
+                            field: "quantile_field".to_string(),
+                            fraction: 1.,
+                        },
+                        filters: vec![],
+                    },
+                    Metric {
+                        name: Some("count_distinct_metric".to_string()),
+                        op: MetricOp::Count {
+                            approximate: true,
+                            distinct_on: vec![
+                                "count_field_1".to_string(),
+                                "count_field_2".to_string(),
+                            ],
+                        },
+                        filters: vec![Filter {
+                            field: None,
+                            negate: true,
+                            kind: FilterKind::Or(vec![
+                                Filter {
+                                    field: Some("count_field_1".to_string()),
+                                    kind: FilterKind::Lt(FilterValue::Number(20.)),
+                                    negate: true,
+                                },
+                                Filter {
+                                    field: Some("count_field_2".to_string()),
+                                    kind: FilterKind::Gt(FilterValue::Number(87.)),
+                                    negate: false,
+                                },
+                            ]),
+                        }],
+                    },
+                ],
+                drilldown: vec![
+                    Drilldown::with_field("dd1"),
+                    Drilldown::with_field("dd2"),
+                    Drilldown::with_field("dd3"),
+                ],
+                filters: vec![
+                    Filter {
+                        field: Some("eq_field".to_string()),
+                        kind: FilterKind::Equal(FilterValue::Text("not_this".to_string())),
+                        negate: true,
+                    },
+                    Filter {
+                        field: None,
+                        negate: true,
+                        kind: FilterKind::Or(vec![
+                            Filter {
+                                field: Some("contains_field".to_string()),
+                                kind: FilterKind::Contains("this".to_string()),
+                                negate: false,
+                            },
+                            Filter {
+                                field: Some("in_field".to_string()),
+                                kind: FilterKind::In(vec![
+                                    FilterValue::Text("2016-11-01T20:00:00Z".to_string()),
+                                    FilterValue::Text("2026-06-21T00:00:00Z".to_string()),
+                                ]),
+                                negate: false,
+                            },
+                        ]),
+                    },
+                    Filter {
+                        field: Some("range_field".to_string()),
+                        kind: FilterKind::Range([
+                            FilterValue::Number(80.),
+                            FilterValue::Number(88.),
+                        ]),
+                        negate: false,
+                    },
+                ],
+                columns: vec!["quantile_metric".to_string(), "dd3".to_string()],
+                sort: vec![
+                    Sort {
+                        field: "dd2".to_string(),
+                        direction: Direction::Desc,
+                        nulls: Nulls::First,
+                    },
+                    Sort {
+                        field: "quantile_metric".to_string(),
+                        direction: Direction::Asc,
+                        nulls: Nulls::Last,
+                    },
+                ],
+                limit: Some(32),
+                totals: true,
+                source: None,
+            },
+            concat!(
+                "SELECT ",
+                "PERCENTILE(quantile_field,1) AS quantile_metric,",
+                "dd3 AS dd3,",
+                "dd1 AS dd1,",
+                "dd2 AS dd2,",
+                "AVG(CASE WHEN avg_field NOT BETWEEN 78.654 AND 652.4 THEN avg_field END) AS ",
+                "avg_metric,",
+                "APPROX_COUNT_DISTINCT(CASE WHEN NOT(NOT count_field_1<20 OR count_field_2>87)",
+                " THEN (count_field_1,count_field_2) END) AS count_distinct_metric",
+                "\nFROM table",
+                "\nWHERE ",
+                "eq_field!=\"not_this\" AND ",
+                "NOT(",
+                "contains_field ILIKE \"%this%\" OR ",
+                "in_field IN(\"2016-11-01T20:00:00Z\",\"2026-06-21T00:00:00Z\")",
+                ") AND ",
+                "range_field BETWEEN 80 AND 88",
+                "\nGROUP BY dd1,dd2,dd3",
+                "\nORDER BY dd2 DESC NULLS FIRST,quantile_metric ASC NULLS LAST",
+                "\nLIMIT 32",
+            ),
+        ),
+    ];
+
+    for (schema, query, sql) in cases {
+        let extended_queries = validate_extend(query, &schema).unwrap();
+        let mut builder = Builder::new();
+
+        assert_eq!(builder.build(extended_queries, table_name), sql);
     }
 }
