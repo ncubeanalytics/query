@@ -1,7 +1,9 @@
 use std::collections::HashMap;
 
 use lib::{
-    query::{Drilldown, Filter, FilterKind, FilterValue, Metric, MetricOp, Query},
+    query::{
+        Direction, Drilldown, Filter, FilterKind, FilterValue, Metric, MetricOp, Nulls, Query, Sort,
+    },
     validate::{ExtendedQueries, ExtendedQuery},
 };
 
@@ -85,6 +87,20 @@ impl Builder {
 
         self.sql.push_str("\nFROM ");
         self.sql.push_str(&source_name);
+
+        if !query.filters.is_empty() {
+            self.sql.push_str("\nWHERE ");
+            self.add_filters(&query.filters, FilterSeparator::And);
+        }
+
+        self.add_group_by(&query.drilldown);
+
+        self.add_order_by(&query.sort);
+
+        if let Some(limit) = query.limit {
+            self.sql.push_str("\nLIMIT ");
+            self.sql.push_str(limit.to_string().as_str());
+        }
     }
 
     /// Add the list of drilldown and metric names.
@@ -479,6 +495,59 @@ impl Builder {
             self.sql.push_str(" NOT");
         }
         self.sql.push_str(" NULL");
+    }
+
+    fn add_group_by(&mut self, drilldowns: &[Drilldown]) {
+        if drilldowns.is_empty() {
+            return;
+        }
+
+        self.sql.push_str("\nGROUP BY ");
+
+        let mut drilldown_iter = drilldowns.iter();
+
+        self.sql
+            .push_str(drilldown_iter.next().unwrap().final_name());
+
+        for drilldown in drilldown_iter {
+            self.sql.push(',');
+            self.sql.push_str(drilldown.final_name());
+        }
+    }
+
+    fn add_order_by(&mut self, sorts: &[Sort]) {
+        if sorts.is_empty() {
+            return;
+        }
+
+        self.sql.push_str("\nORDER BY ");
+
+        let mut sort_iter = sorts.iter();
+
+        self.add_sort(sort_iter.next().unwrap());
+
+        for sort in sort_iter {
+            self.sql.push(',');
+            self.add_sort(sort);
+        }
+    }
+
+    fn add_sort(&mut self, sort: &Sort) {
+        self.sql.push_str(sort.field.as_str());
+
+        use Direction::*;
+        match sort.direction {
+            Asc => self.sql.push_str(" ASC"),
+            Desc => self.sql.push_str(" DESC"),
+        }
+
+        self.sql.push_str(" NULLS ");
+
+        use Nulls::*;
+        match sort.nulls {
+            First => self.sql.push_str("FIRST"),
+            Last => self.sql.push_str("LAST"),
+        }
     }
 
     fn next_subquery_name(&mut self) -> String {
