@@ -60,3 +60,6 @@ package = "query_lib"
 
 [dependencies.common]
 path = "../vendor/common"
+
+[dev-dependencies]
+pretty_assertions = "1.4.0"
