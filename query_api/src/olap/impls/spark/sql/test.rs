@@ -412,16 +412,11 @@ fn test_query_columns() {
         vec!["max_max_field".to_string(), "dd2".to_string()],
     );
 
-    let extended_query = ExtendedQuery {
-        query,
-        source_fields: HashMap::new(),
-    };
-
     let sql =
         "MAX(max_field) AS max_max_field,dd2 AS dd2,dd1 AS dd1,SUM(sum_1+sum_2) AS sum_sum_1_sum_2";
 
     let mut builder = Builder::new();
-    builder.add_select_columns(&extended_query, true);
+    builder.add_select_columns(&query, true);
 
     assert_eq!(builder.sql, sql);
 }

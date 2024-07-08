@@ -7,7 +7,7 @@ use lib::{
 
 const DEF_SQL_CAP: usize = 2048;
 
-pub struct Builder {
+pub(super) struct Builder {
     /// The built SQL query.
     sql: String,
     /// Counter used to give unique names to CTEs/subqueries.
@@ -39,7 +39,7 @@ impl Builder {
         };
 
         // Add the main query respecting requested order of columns if any.
-        self.add_query(main_query, main_source_name, true);
+        self.add_query(&main_query.query, main_source_name, true);
 
         self.sql.as_str()
     }
@@ -54,11 +54,11 @@ impl Builder {
 
         let mut subquery_iter = subqueries.iter();
 
-        source_name = self.add_cte(subquery_iter.next().unwrap(), source_name);
+        source_name = self.add_cte(&subquery_iter.next().unwrap().query, source_name);
 
         for subquery in subquery_iter {
             self.sql.push_str(",\n");
-            source_name = self.add_cte(subquery, source_name);
+            source_name = self.add_cte(&subquery.query, source_name);
         }
 
         self.sql.push('\n');
@@ -67,7 +67,7 @@ impl Builder {
     }
 
     /// Returns the name of the added CTE.
-    fn add_cte(&mut self, query: &ExtendedQuery, source_name: String) -> String {
+    fn add_cte(&mut self, query: &Query, source_name: String) -> String {
         let subquery_name = self.next_subquery_name();
 
         self.sql.push_str(&subquery_name);
@@ -79,14 +79,9 @@ impl Builder {
         subquery_name
     }
 
-    fn add_query(
-        &mut self,
-        extended_query: &ExtendedQuery,
-        source_name: String,
-        order_columns: bool,
-    ) {
+    fn add_query(&mut self, query: &Query, source_name: String, order_columns: bool) {
         self.sql.push_str("SELECT ");
-        self.add_select_columns(extended_query, order_columns);
+        self.add_select_columns(query, order_columns);
 
         self.sql.push_str("\nFROM ");
         self.sql.push_str(&source_name);
@@ -96,17 +91,17 @@ impl Builder {
     /// If `order` will order them according to query.columns if any.
     /// When `order` any columns outside query.columns will be appended
     /// drilldown first, metrics second.
-    fn add_select_columns(&mut self, extended_query: &ExtendedQuery, order: bool) {
-        assert!(!extended_query.query.metrics.is_empty());
+    fn add_select_columns(&mut self, query: &Query, order: bool) {
+        assert!(!query.metrics.is_empty());
 
-        if extended_query.query.columns.is_empty() || !order {
-            self.add_select_drilldowns(&extended_query.query.drilldown);
-            self.add_metrics(&extended_query.query.metrics);
+        if query.columns.is_empty() || !order {
+            self.add_select_drilldowns(&query.drilldown);
+            self.add_metrics(&query.metrics);
 
             return;
         }
 
-        let mut columns = get_ordered_columns(&extended_query.query);
+        let mut columns = get_ordered_columns(query);
 
         // There must be at least one column.
         self.add_column(columns.next().unwrap());
@@ -402,8 +397,6 @@ impl Builder {
             Or(filters) => {
                 self.add_combinator_filter(filter.negate, filters, FilterSeparator::Or);
             }
-
-            _ => unimplemented!(),
         }
     }
 
