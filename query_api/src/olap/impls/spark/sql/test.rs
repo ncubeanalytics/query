@@ -1,8 +1,10 @@
 use super::*;
 
 use lib::{
-    query::{Drilldown, Filter, FilterKind, FilterValue, Metric, MetricOp, Query},
-    validate::{ExtendedQueries, ExtendedQuery},
+    query::{
+        Direction, Drilldown, Filter, FilterKind, FilterValue, Metric, MetricOp, Nulls, Query, Sort,
+    },
+    validate::ExtendedQueries,
 };
 
 #[test]
@@ -824,6 +826,82 @@ fn test_filters() {
     for (filter, sql) in cases {
         let mut builder = Builder::new();
         builder.add_filter(&filter);
+
+        assert_eq!(builder.sql, sql);
+    }
+}
+
+#[test]
+fn test_add_group_by() {
+    let cases = [
+        (vec![], ""),
+        (vec![Drilldown::with_field("field_1")], "\nGROUP BY field_1"),
+        (
+            vec![
+                Drilldown::with_field("field_1"),
+                Drilldown::with_field("field_2"),
+                Drilldown::with_field("field_3"),
+            ],
+            "\nGROUP BY field_1,field_2,field_3",
+        ),
+    ];
+
+    for (drilldowns, sql) in cases {
+        let mut builder = Builder::new();
+        builder.add_group_by(&drilldowns);
+
+        assert_eq!(builder.sql, sql);
+    }
+}
+
+#[test]
+fn test_add_order_by() {
+    let cases = [
+        (vec![], ""),
+        (
+            vec![Sort {
+                field: "sort_field".to_string(),
+                direction: Direction::Asc,
+                nulls: Nulls::Last,
+            }],
+            "\nORDER BY sort_field ASC NULLS LAST",
+        ),
+        (
+            vec![
+                Sort {
+                    field: "field_1".to_string(),
+                    direction: Direction::Asc,
+                    nulls: Nulls::Last,
+                },
+                Sort {
+                    field: "field_2".to_string(),
+                    direction: Direction::Asc,
+                    nulls: Nulls::First,
+                },
+                Sort {
+                    field: "field_3".to_string(),
+                    direction: Direction::Desc,
+                    nulls: Nulls::Last,
+                },
+                Sort {
+                    field: "field_4".to_string(),
+                    direction: Direction::Desc,
+                    nulls: Nulls::First,
+                },
+            ],
+            concat!(
+                "\nORDER BY ",
+                "field_1 ASC NULLS LAST,",
+                "field_2 ASC NULLS FIRST,",
+                "field_3 DESC NULLS LAST,",
+                "field_4 DESC NULLS FIRST",
+            ),
+        ),
+    ];
+
+    for (sorts, sql) in cases {
+        let mut builder = Builder::new();
+        builder.add_order_by(&sorts);
 
         assert_eq!(builder.sql, sql);
     }
