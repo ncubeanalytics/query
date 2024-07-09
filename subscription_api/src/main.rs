@@ -7,15 +7,29 @@ use subscription_api::{Config, Result, Service};
 #[cfg(unix)]
 use unix::*;
 
-#[tokio::main]
-async fn main() -> Result<()> {
+fn main() -> Result<()> {
     let config = Config::load()?;
+    debug!("Config: {:?}", config);
 
+    let _guard = common::logging::Logging::pre_runtime_init(
+        &config.logging,
+        subscription_api::PKG_NAME,
+        subscription_api::PKG_VERSION,
+    )?;
+
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(run(config))
+}
+
+async fn run(config: Config) -> Result<()> {
     let _logging = common::logging::Logging::init(
         config.logging.clone(),
         subscription_api::PKG_NAME,
         subscription_api::PKG_VERSION,
-        false,
+        common::logging::TokioRuntime::MultiThread,
     )?;
 
     let service = Service::start(&config).await?;

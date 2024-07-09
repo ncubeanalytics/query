@@ -14,15 +14,29 @@ use query_api::{
 #[cfg(unix)]
 use unix::*;
 
-#[tokio::main]
-async fn main() -> Result<()> {
+fn main() -> Result<()> {
     let config = Config::load()?;
+    debug!("Config: {:?}", config);
 
+    let _guard = common::logging::Logging::pre_runtime_init(
+        &config.logging,
+        query_api::PKG_NAME,
+        query_api::PKG_VERSION,
+    )?;
+
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(run(config))
+}
+
+async fn run(config: Config) -> Result<()> {
     let _logging = common::logging::Logging::init(
         config.logging.clone(),
         query_api::PKG_NAME,
         query_api::PKG_VERSION,
-        false,
+        common::logging::TokioRuntime::MultiThread,
     )?;
 
     match config.olap_engine.clone() {

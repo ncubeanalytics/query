@@ -1,6 +1,5 @@
 [logging]
-fmt_json = false
-console = true
+console.enabled = true
 otel_tracing = true
 otel_metrics = true
 

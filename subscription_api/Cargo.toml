@@ -1,6 +1,6 @@
 [package]
 name = "subscription_api"
-version = "0.2.1"
+version = "0.3.0"
 edition = "2021"
 rust-version = "1.78.0"
 
@@ -16,7 +16,7 @@ version = "0.13.2"
 features = ["rt_tokio_1", "serde"]
 
 [dependencies.serde]
-version = "1.0.188"
+version = "1.0.204"
 features = ["derive"]
 
 [dependencies.tokio]
