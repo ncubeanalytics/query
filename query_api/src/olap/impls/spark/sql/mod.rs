@@ -16,6 +16,25 @@ pub(super) struct Builder {
     subquery_counter: u32,
 }
 
+#[derive(Debug)]
+pub(super) struct SQLQuery<'q> {
+    query: &'q str,
+    totals_column: Option<TotalsColumn>,
+}
+
+/// A way to hide implementation details from the user of the SQL Builder.
+#[derive(Debug)]
+#[cfg_attr(test, derive(PartialEq))]
+pub(super) struct TotalsColumn {
+    /// This will always be 0 as the GROUPING_ID column will be inserted before
+    /// any other column.
+    index: usize,
+    /// The value that non-total rows will have for the totals column.
+    /// It's simpler to pass 0 here instead of calculating the GROUP_ID value
+    /// for the totals row.
+    not_value: u64,
+}
+
 impl Builder {
     pub(super) fn new() -> Builder {
         Builder {
@@ -25,7 +44,11 @@ impl Builder {
     }
 
     /// Returns the full query string with embedded values, no parameters.
-    pub(super) fn build(&mut self, extended_queries: ExtendedQueries, table: &str) -> &str {
+    pub(super) fn build(
+        &mut self,
+        extended_queries: &ExtendedQueries,
+        table: &str,
+    ) -> SQLQuery<'_> {
         assert!(!extended_queries.queries.is_empty());
 
         // In case this builder has been used previously.
@@ -43,7 +66,10 @@ impl Builder {
         // Add the main query respecting requested order of columns if any.
         self.add_query(&main_query.query, main_source_name, true);
 
-        self.sql.as_str()
+        SQLQuery {
+            query: self.sql.as_str(),
+            totals_column: totals_column(&main_query.query),
+        }
     }
 
     /// Returns the name of the last added CTE.
@@ -91,7 +117,7 @@ impl Builder {
             self.add_filters(&query.filters, FilterSeparator::And);
         }
 
-        self.add_group_by(&query.drilldown);
+        self.add_group_by(query);
 
         self.add_order_by(&query.sort);
 
@@ -107,6 +133,11 @@ impl Builder {
     /// drilldown first, metrics second.
     fn add_select_columns(&mut self, query: &Query, order: bool) {
         assert!(!query.metrics.is_empty());
+
+        // Add GROUPING_ID first if needed.
+        if should_add_grouping_sets(query) {
+            self.add_grouping_id(&query.drilldown);
+        }
 
         if query.columns.is_empty() || !order {
             self.add_select_drilldowns(&query.drilldown);
@@ -124,6 +155,23 @@ impl Builder {
             self.sql.push(',');
             self.add_column(column);
         }
+    }
+
+    fn add_grouping_id(&mut self, drilldowns: &[Drilldown]) {
+        assert!(!drilldowns.is_empty());
+
+        self.sql.push_str("GROUPING_ID(");
+
+        let mut drilldown_iter = drilldowns.iter();
+
+        self.sql.push_str(&drilldown_iter.next().unwrap().field);
+
+        for drilldown in drilldown_iter {
+            self.sql.push(',');
+            self.sql.push_str(&drilldown.field);
+        }
+
+        self.sql.push_str("),");
     }
 
     fn add_column<'c>(&mut self, column: Column<'c>) {
@@ -495,21 +543,28 @@ impl Builder {
         self.sql.push_str(" NULL");
     }
 
-    fn add_group_by(&mut self, drilldowns: &[Drilldown]) {
-        if drilldowns.is_empty() {
+    fn add_group_by(&mut self, query: &Query) {
+        if query.drilldown.is_empty() {
             return;
         }
 
         self.sql.push_str("\nGROUP BY ");
 
-        let mut drilldown_iter = drilldowns.iter();
+        if should_add_grouping_sets(query) {
+            self.sql.push_str("GROUPING SETS((");
+        }
 
-        self.sql
-            .push_str(drilldown_iter.next().unwrap().final_name());
+        let mut drilldown_iter = query.drilldown.iter();
+
+        self.sql.push_str(&drilldown_iter.next().unwrap().field);
 
         for drilldown in drilldown_iter {
             self.sql.push(',');
-            self.sql.push_str(drilldown.final_name());
+            self.sql.push_str(&drilldown.field);
+        }
+
+        if should_add_grouping_sets(query) {
+            self.sql.push_str("),())");
         }
     }
 
@@ -634,6 +689,24 @@ fn get_ordered_columns<'q>(query: &'q Query) -> impl Iterator<Item = Column<'q>>
 
     // Remove the Option layer.
     ordered_columns.into_iter().map(Option::unwrap)
+}
+
+fn totals_column(query: &Query) -> Option<TotalsColumn> {
+    if should_add_grouping_sets(query) {
+        Some(TotalsColumn {
+            index: 0,
+            not_value: 0,
+        })
+    } else {
+        None
+    }
+}
+
+/// Grouping sets should be added when totals is true and drilldowns is not
+/// empty.
+/// If drilldowns is empty the only returned row will always contain totals.
+fn should_add_grouping_sets(query: &Query) -> bool {
+    query.totals && !query.drilldown.is_empty()
 }
 
 #[cfg(test)]
