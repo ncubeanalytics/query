@@ -922,7 +922,10 @@ fn test_full_query() {
             Query::with_metric_ops(vec![MetricOp::Max {
                 field: "field".to_string(),
             }]),
-            "SELECT MAX(field) AS max_field\nFROM table",
+            SQLQuery {
+                query: "SELECT MAX(field) AS max_field\nFROM table",
+                totals_column: None,
+            },
         ),
         (
             Schema::with_fields(&[("field", DataType::Number)]),
@@ -936,11 +939,14 @@ fn test_full_query() {
                     negate: true,
                 }],
             ),
-            concat!(
-                "SELECT MIN(field) AS min_field\n",
-                "FROM table\n",
-                "WHERE NOT field>21"
-            ),
+            SQLQuery {
+                query: concat!(
+                    "SELECT MIN(field) AS min_field\n",
+                    "FROM table\n",
+                    "WHERE NOT field>21"
+                ),
+                totals_column: None,
+            },
         ),
         (
             Schema::with_fields(&[
@@ -962,15 +968,18 @@ fn test_full_query() {
                 vec![Drilldown::with_field("dd1"), Drilldown::with_field("dd2")],
                 vec!["count_distinct_count_field".to_string(), "dd2".to_string()],
             ),
-            concat!(
-                "SELECT ",
-                "COUNT(DISTINCT (count_field)) AS count_distinct_count_field,",
-                "dd2 AS dd2,",
-                "dd1 AS dd1,",
-                "SUM(sum_field) AS sum_sum_field\n",
-                "FROM table\n",
-                "GROUP BY dd1,dd2"
-            ),
+            SQLQuery {
+                query: concat!(
+                    "SELECT ",
+                    "COUNT(DISTINCT (count_field)) AS count_distinct_count_field,",
+                    "dd2 AS dd2,",
+                    "dd1 AS dd1,",
+                    "SUM(sum_field) AS sum_sum_field\n",
+                    "FROM table\n",
+                    "GROUP BY dd1,dd2"
+                ),
+                totals_column: None,
+            },
         ),
         (
             Schema::with_fields(&[("field", DataType::Number)]),
@@ -984,7 +993,14 @@ fn test_full_query() {
                     nulls: Nulls::First,
                 }],
             ),
-            "SELECT AVG(field) AS avg_field\nFROM table\nORDER BY avg_field DESC NULLS FIRST",
+            SQLQuery {
+                query: concat!(
+                    "SELECT AVG(field) AS avg_field",
+                    "\nFROM table",
+                    "\nORDER BY avg_field DESC NULLS FIRST",
+                ),
+                totals_column: None,
+            },
         ),
         (
             Schema::with_fields(&[("field", DataType::Text)]),
@@ -994,7 +1010,76 @@ fn test_full_query() {
                 }],
                 78954,
             ),
-            "SELECT MIN(field) AS min_field\nFROM table\nLIMIT 78954",
+            SQLQuery {
+                query: "SELECT MIN(field) AS min_field\nFROM table\nLIMIT 78954",
+                totals_column: None,
+            },
+        ),
+        (
+            Schema::with_fields(&[("field", DataType::Number)]),
+            Query::with_totals(
+                vec![MetricOp::Avg {
+                    field: "field".to_string(),
+                }],
+                vec![],
+            ),
+            SQLQuery {
+                query: "SELECT AVG(field) AS avg_field\nFROM table",
+                totals_column: None,
+            },
+        ),
+        (
+            Schema::with_fields(&[
+                ("avg_field", DataType::Number),
+                ("dd_field", DataType::Text),
+            ]),
+            Query::with_totals(
+                vec![MetricOp::Avg {
+                    field: "avg_field".to_string(),
+                }],
+                vec![Drilldown::with_field("dd_field")],
+            ),
+            SQLQuery {
+                query: concat!(
+                    "SELECT GROUPING_ID(dd_field),dd_field AS dd_field,AVG(avg_field) ",
+                    "AS avg_avg_field",
+                    "\nFROM table",
+                    "\nGROUP BY GROUPING SETS((dd_field),())",
+                ),
+                totals_column: Some(TotalsColumn {
+                    index: 0,
+                    not_value: 0,
+                }),
+            },
+        ),
+        (
+            Schema::with_fields(&[
+                ("avg_field", DataType::Number),
+                ("dd_field_1", DataType::Text),
+                ("dd_field_2", DataType::Text),
+            ]),
+            Query::with_totals(
+                vec![MetricOp::Avg {
+                    field: "avg_field".to_string(),
+                }],
+                vec![
+                    Drilldown::with_field("dd_field_1"),
+                    Drilldown::with_field("dd_field_2"),
+                ],
+            ),
+            SQLQuery {
+                query: concat!(
+                    "SELECT GROUPING_ID(dd_field_1,dd_field_2),",
+                    "dd_field_1 AS dd_field_1,dd_field_2 AS dd_field_2,",
+                    "AVG(avg_field) AS avg_avg_field",
+                    "\nFROM table",
+                    "\nGROUP BY GROUPING SETS((dd_field_1,dd_field_2),())",
+                ),
+                totals_column: Some(TotalsColumn {
+                    index: 0,
+                    not_value: 0,
+                }),
+            },
         ),
         (
             Schema::with_fields(&[("number", DataType::Number), ("text", DataType::Text)]),
@@ -1017,17 +1102,22 @@ fn test_full_query() {
                     ]),
                 ),
             ),
-            concat!(
-                "WITH subquery_0 AS(",
-                "SELECT AVG(number) AS avg_number,COUNT(DISTINCT (text)) AS count_distinct_text",
-                "\nFROM table),",
-                "subquery_1 AS(",
-                "SELECT SUM(avg_number+count_distinct_text) AS sum_avg_number_count_distinct_text",
-                "\nFROM subquery_0)",
-                "SELECT MAX(sum_avg_number_count_distinct_text) AS ",
-                "max_sum_avg_number_count_distinct_text",
-                "\nFROM subquery_1",
-            ),
+            SQLQuery {
+                query: concat!(
+                    "WITH subquery_0 AS(",
+                    "SELECT AVG(number) AS avg_number,COUNT(DISTINCT (text)) ",
+                    "AS count_distinct_text",
+                    "\nFROM table),",
+                    "subquery_1 AS(",
+                    "SELECT SUM(avg_number+count_distinct_text) ",
+                    "AS sum_avg_number_count_distinct_text",
+                    "\nFROM subquery_0)",
+                    "SELECT MAX(sum_avg_number_count_distinct_text) AS ",
+                    "max_sum_avg_number_count_distinct_text",
+                    "\nFROM subquery_1",
+                ),
+                totals_column: None,
+            },
         ),
         (
             Schema::with_fields(&[
@@ -1095,7 +1185,7 @@ fn test_full_query() {
                     },
                 ],
                 drilldown: vec![
-                    Drilldown::with_field("dd1"),
+                    Drilldown::with_name("dd1_dd", "dd1"),
                     Drilldown::with_field("dd2"),
                     Drilldown::with_field("dd3"),
                 ],
@@ -1150,28 +1240,35 @@ fn test_full_query() {
                 totals: true,
                 source: None,
             },
-            concat!(
-                "SELECT ",
-                "PERCENTILE(quantile_field,1) AS quantile_metric,",
-                "dd3 AS dd3,",
-                "dd1 AS dd1,",
-                "dd2 AS dd2,",
-                "AVG(CASE WHEN avg_field NOT BETWEEN 78.654 AND 652.4 THEN avg_field END) AS ",
-                "avg_metric,",
-                "APPROX_COUNT_DISTINCT(CASE WHEN NOT(NOT count_field_1<20 OR count_field_2>87)",
-                " THEN (count_field_1,count_field_2) END) AS count_distinct_metric",
-                "\nFROM table",
-                "\nWHERE ",
-                "eq_field!=\"not_this\" AND ",
-                "NOT(",
-                "contains_field ILIKE \"%this%\" OR ",
-                "in_field IN(\"2016-11-01T20:00:00Z\",\"2026-06-21T00:00:00Z\")",
-                ") AND ",
-                "range_field BETWEEN 80 AND 88",
-                "\nGROUP BY dd1,dd2,dd3",
-                "\nORDER BY dd2 DESC NULLS FIRST,quantile_metric ASC NULLS LAST",
-                "\nLIMIT 32",
-            ),
+            SQLQuery {
+                query: concat!(
+                    "SELECT ",
+                    "GROUPING_ID(dd1,dd2,dd3),",
+                    "PERCENTILE(quantile_field,1) AS quantile_metric,",
+                    "dd3 AS dd3,",
+                    "dd1 AS dd1_dd,",
+                    "dd2 AS dd2,",
+                    "AVG(CASE WHEN avg_field NOT BETWEEN 78.654 AND 652.4 THEN avg_field END) AS ",
+                    "avg_metric,",
+                    "APPROX_COUNT_DISTINCT(CASE WHEN NOT(NOT count_field_1<20 OR count_field_2>87)",
+                    " THEN (count_field_1,count_field_2) END) AS count_distinct_metric",
+                    "\nFROM table",
+                    "\nWHERE ",
+                    "eq_field!=\"not_this\" AND ",
+                    "NOT(",
+                    "contains_field ILIKE \"%this%\" OR ",
+                    "in_field IN(\"2016-11-01T20:00:00Z\",\"2026-06-21T00:00:00Z\")",
+                    ") AND ",
+                    "range_field BETWEEN 80 AND 88",
+                    "\nGROUP BY GROUPING SETS((dd1,dd2,dd3),())",
+                    "\nORDER BY dd2 DESC NULLS FIRST,quantile_metric ASC NULLS LAST",
+                    "\nLIMIT 32",
+                ),
+                totals_column: Some(TotalsColumn {
+                    index: 0,
+                    not_value: 0,
+                }),
+            },
         ),
     ];
 
@@ -1179,6 +1276,9 @@ fn test_full_query() {
         let extended_queries = validate_extend(query, &schema).unwrap();
         let mut builder = Builder::new();
 
-        assert_eq!(builder.build(extended_queries, table_name), sql);
+        let built_sql_query = builder.build(&extended_queries, table_name);
+
+        assert_eq!(built_sql_query.query, sql.query);
+        assert_eq!(built_sql_query.totals_column, sql.totals_column)
     }
 }
