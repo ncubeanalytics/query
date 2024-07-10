@@ -19,7 +19,7 @@ fn test_empty_queries_panics() {
     // extended queries.
     let mut builder = Builder::new();
 
-    builder.build(ExtendedQueries { queries: vec![] }, "test");
+    builder.build(&ExtendedQueries { queries: vec![] }, "test");
 }
 
 #[test]
@@ -853,7 +853,7 @@ fn test_add_group_by() {
 
     for (drilldowns, sql) in cases {
         let mut builder = Builder::new();
-        builder.add_group_by(&drilldowns);
+        builder.add_group_by(&Query::with_drilldown(vec![], drilldowns));
 
         assert_eq!(builder.sql, sql);
     }
