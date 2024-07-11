@@ -18,12 +18,12 @@ pub(super) struct Builder {
 
 #[derive(Debug)]
 pub(super) struct SQLQuery<'q> {
-    query: &'q str,
-    totals_column: Option<TotalsColumn>,
+    pub query: &'q str,
+    pub totals_column: Option<TotalsColumn>,
 }
 
 /// A way to hide implementation details from the user of the SQL Builder.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 #[cfg_attr(test, derive(PartialEq))]
 pub(super) struct TotalsColumn {
     /// This will always be 0 as the GROUPING_ID column will be inserted before
