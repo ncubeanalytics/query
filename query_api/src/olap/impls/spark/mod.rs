@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use json::{object::Object as JsonObject, Array as JsonArray, JsonValue};
 
 use lib::validate::ExtendedQueries;
-use once_cell::sync::OnceCell;
+// use once_cell::sync::OnceCell;
 
 use crate::config::SparkConfig;
 use crate::olap::Olap;
