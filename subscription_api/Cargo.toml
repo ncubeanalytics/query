@@ -1,8 +1,8 @@
 [package]
 name = "subscription_api"
-version = "0.3.0"
+version = "0.3.1"
 edition = "2021"
-rust-version = "1.78.0"
+rust-version = "1.79.0"
 
 [dependencies]
 warp = "0.3.7"
@@ -10,6 +10,7 @@ tracing = "0.1.40"
 futures = "0.3.30"
 async-stream = "0.3.5"
 diesel_migrations = "2.1.0"
+percent-encoding = "2.3.1"
 
 [dependencies.deadpool-postgres]
 version = "0.13.2"
