@@ -17,8 +17,8 @@ pub(super) struct Builder {
 }
 
 #[derive(Debug)]
-pub(super) struct SQLQuery<'q> {
-    pub query: &'q str,
+pub(super) struct SQLQuery {
+    pub query: String,
     pub totals_column: Option<TotalsColumn>,
 }
 
@@ -28,11 +28,11 @@ pub(super) struct SQLQuery<'q> {
 pub(super) struct TotalsColumn {
     /// This will always be 0 as the GROUPING_ID column will be inserted before
     /// any other column.
-    index: usize,
+    pub index: usize,
     /// The value that non-total rows will have for the totals column.
     /// It's simpler to pass 0 here instead of calculating the GROUP_ID value
     /// for the totals row.
-    not_value: u64,
+    pub not_value: i64,
 }
 
 impl Builder {
@@ -44,11 +44,7 @@ impl Builder {
     }
 
     /// Returns the full query string with embedded values, no parameters.
-    pub(super) fn build(
-        &mut self,
-        extended_queries: &ExtendedQueries,
-        table: &str,
-    ) -> SQLQuery<'_> {
+    pub(super) fn build(mut self, extended_queries: &ExtendedQueries, table: &str) -> SQLQuery {
         assert!(!extended_queries.queries.is_empty());
 
         // In case this builder has been used previously.
@@ -67,7 +63,7 @@ impl Builder {
         self.add_query(&main_query.query, main_source_name, true);
 
         SQLQuery {
-            query: self.sql.as_str(),
+            query: self.sql,
             totals_column: totals_column(&main_query.query),
         }
     }

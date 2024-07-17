@@ -923,7 +923,7 @@ fn test_full_query() {
                 field: "field".to_string(),
             }]),
             SQLQuery {
-                query: "SELECT MAX(field) AS max_field\nFROM table",
+                query: "SELECT MAX(field) AS max_field\nFROM table".to_string(),
                 totals_column: None,
             },
         ),
@@ -944,7 +944,8 @@ fn test_full_query() {
                     "SELECT MIN(field) AS min_field\n",
                     "FROM table\n",
                     "WHERE NOT field>21"
-                ),
+                )
+                .to_string(),
                 totals_column: None,
             },
         ),
@@ -977,7 +978,8 @@ fn test_full_query() {
                     "SUM(sum_field) AS sum_sum_field\n",
                     "FROM table\n",
                     "GROUP BY dd1,dd2"
-                ),
+                )
+                .to_string(),
                 totals_column: None,
             },
         ),
@@ -997,8 +999,9 @@ fn test_full_query() {
                 query: concat!(
                     "SELECT AVG(field) AS avg_field",
                     "\nFROM table",
-                    "\nORDER BY avg_field DESC NULLS FIRST",
-                ),
+                    "\nORDER BY avg_field DESC NULLS FIRST"
+                )
+                .to_string(),
                 totals_column: None,
             },
         ),
@@ -1011,7 +1014,7 @@ fn test_full_query() {
                 78954,
             ),
             SQLQuery {
-                query: "SELECT MIN(field) AS min_field\nFROM table\nLIMIT 78954",
+                query: "SELECT MIN(field) AS min_field\nFROM table\nLIMIT 78954".to_string(),
                 totals_column: None,
             },
         ),
@@ -1024,7 +1027,7 @@ fn test_full_query() {
                 vec![],
             ),
             SQLQuery {
-                query: "SELECT AVG(field) AS avg_field\nFROM table",
+                query: "SELECT AVG(field) AS avg_field\nFROM table".to_string(),
                 totals_column: None,
             },
         ),
@@ -1045,7 +1048,8 @@ fn test_full_query() {
                     "AS avg_avg_field",
                     "\nFROM table",
                     "\nGROUP BY GROUPING SETS((dd_field),())",
-                ),
+                )
+                .to_string(),
                 totals_column: Some(TotalsColumn {
                     index: 0,
                     not_value: 0,
@@ -1074,7 +1078,8 @@ fn test_full_query() {
                     "AVG(avg_field) AS avg_avg_field",
                     "\nFROM table",
                     "\nGROUP BY GROUPING SETS((dd_field_1,dd_field_2),())",
-                ),
+                )
+                .to_string(),
                 totals_column: Some(TotalsColumn {
                     index: 0,
                     not_value: 0,
@@ -1115,7 +1120,8 @@ fn test_full_query() {
                     "SELECT MAX(sum_avg_number_count_distinct_text) AS ",
                     "max_sum_avg_number_count_distinct_text",
                     "\nFROM subquery_1",
-                ),
+                )
+                .to_string(),
                 totals_column: None,
             },
         ),
@@ -1263,7 +1269,8 @@ fn test_full_query() {
                     "\nGROUP BY GROUPING SETS((dd1,dd2,dd3),())",
                     "\nORDER BY dd2 DESC NULLS FIRST,quantile_metric ASC NULLS LAST",
                     "\nLIMIT 32",
-                ),
+                )
+                .to_string(),
                 totals_column: Some(TotalsColumn {
                     index: 0,
                     not_value: 0,
