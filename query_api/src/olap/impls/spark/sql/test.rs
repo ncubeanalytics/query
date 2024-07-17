@@ -17,7 +17,7 @@ use lib::schema::Schema;
 fn test_empty_queries_panics() {
     // It is a programmer error to try to build a Spark SQL query with no
     // extended queries.
-    let mut builder = Builder::new();
+    let builder = Builder::new();
 
     builder.build(&ExtendedQueries { queries: vec![] }, "test");
 }
@@ -1281,7 +1281,7 @@ fn test_full_query() {
 
     for (schema, query, sql) in cases {
         let extended_queries = validate_extend(query, &schema).unwrap();
-        let mut builder = Builder::new();
+        let builder = Builder::new();
 
         let built_sql_query = builder.build(&extended_queries, table_name);
 
