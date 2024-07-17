@@ -1,19 +1,19 @@
 use async_trait::async_trait;
-use json::{object::Object as JsonObject, Array as JsonArray, JsonValue};
+use chrono::{NaiveDate, NaiveDateTime, NaiveTime, Timelike};
+use json::{object::Object as JsonObject, JsonValue};
+use odbc_api::{
+    buffers::{AnyBuffer, AnySlice, BufferDesc, ColumnarAnyBuffer, ColumnarBuffer, NullableSlice},
+    handles::StatementImpl,
+    sys::{AttrConnectionPooling, AttrCpMatch, Date, Time, Timestamp, NULL_DATA},
+    ColumnDescription, ConnectionOptions, Cursor, CursorImpl, Environment, Nullability,
+    ResultSetMetadata,
+};
+use once_cell::sync::OnceCell;
 
 use lib::validate::ExtendedQueries;
-// use once_cell::sync::OnceCell;
 
 use crate::config::SparkConfig;
 use crate::olap::Olap;
-
-use odbc_api::{
-    buffers::TextRowSet,
-    handles::StatementImpl,
-    sys::{AttrConnectionPooling, AttrCpMatch},
-    Connection, ConnectionOptions, Cursor, CursorImpl, CursorPolling, Environment,
-    ResultSetMetadata, StatementConnection,
-};
 
 mod error;
 mod sql;
@@ -28,6 +28,8 @@ const ROW_COUNT: &str = "row_count";
 
 type ResCursor<'l> = CursorImpl<StatementImpl<'l>>;
 
+static ODBC_ENV: OnceCell<Environment> = OnceCell::new();
+
 #[async_trait]
 impl Olap for Spark {
     async fn run(
@@ -35,37 +37,51 @@ impl Olap for Spark {
         extended_queries: &ExtendedQueries,
         table: &str,
     ) -> crate::error::Result<JsonValue> {
-        let conn = self.odbc.get_conn()?;
-
-        let mut builder = sql::Builder::new();
+        let builder = sql::Builder::new();
         let sql_query = builder.build(extended_queries, table);
-        let totals_column = sql_query.totals_column.clone();
+        let totals_column = sql_query.totals_column;
+        let query = sql_query.query;
 
-        let mut json_response = JsonValue::Object(JsonObject::with_capacity(3));
-        json_response[TOTALS] = json::object! {};
-        json_response[ROWS] = json::array![];
-        json_response[ROW_COUNT] = 0.into();
+        eprintln!("sql query:\n{}\n", query);
 
-        let cursor = tokio::task::block_in_place(move || conn.into_cursor(sql_query.query, ()))
-            .map_err(|cnerr| SparkError::from(cnerr.error))?;
+        let has_drilldown = !extended_queries
+            .queries
+            .last()
+            .unwrap()
+            .query
+            .drilldown
+            .is_empty();
 
-        if let Some(cursor) = cursor {
-            let has_drilldowns = !extended_queries
-                .queries
-                .last()
-                .unwrap()
-                .query
-                .drilldown
-                .is_empty();
+        let conn_string = self.config.odbc_connection_string.clone();
 
-            json_response = cursor_to_json(cursor, json_response, totals_column, has_drilldowns)?;
-        };
+        let json_response = tokio::task::spawn_blocking(move || {
+            // ODBC_ENV is initialized on Spark::new.
+            let conn = ODBC_ENV.get().unwrap().connect_with_connection_string(
+                conn_string.as_str(),
+                ConnectionOptions::default(),
+            )?;
 
-        assert!(json_response.contains(TOTALS));
+            let mut json_response = JsonValue::Object(JsonObject::with_capacity(3));
+            json_response[TOTALS] = json::object! {};
+            json_response[ROWS] = json::array![];
+            json_response[ROW_COUNT] = 0.into();
+
+            if let Some(cursor) = conn.execute(&query, ())? {
+                json_response =
+                    cursor_to_json(cursor, json_response, totals_column, has_drilldown)?;
+            };
+
+            Result::Ok(json_response)
+        })
+        .await
+        .unwrap()
+        .map_err(SparkError::from)?;
+
+        assert!(json_response.has_key(TOTALS));
         assert!(json_response[TOTALS].is_object());
-        assert!(json_response.contains(ROWS));
+        assert!(json_response.has_key(ROWS));
         assert!(json_response[ROWS].is_array());
-        assert!(json_response.contains(ROW_COUNT));
+        assert!(json_response.has_key(ROW_COUNT));
         assert!(json_response[ROW_COUNT].is_number());
 
         Ok(json_response)
@@ -73,14 +89,23 @@ impl Olap for Spark {
 }
 
 pub struct Spark {
-    odbc: ODBC,
+    config: SparkConfig,
 }
 
 impl Spark {
     pub fn new(config: SparkConfig) -> Result<Self> {
-        Ok(Self {
-            odbc: ODBC::new(config)?,
-        })
+        ODBC_ENV.get_or_try_init(|| -> Result<Environment> {
+            unsafe {
+                Environment::set_connection_pooling(AttrConnectionPooling::DriverAware)?;
+            }
+
+            let mut env = Environment::new()?;
+            env.set_connection_pooling_matching(AttrCpMatch::Strict)?;
+
+            Ok(env)
+        })?;
+
+        Ok(Self { config })
     }
 }
 
@@ -372,8 +397,7 @@ impl Columns {
     fn form_cursor(cursor: &mut ResCursor<'_>) -> Result<Self> {
         let col_len = cursor.num_result_cols()?;
 
-        // The first column is the bookmark.
-        if col_len <= 1 {
+        if col_len <= 0 {
             return Err(SparkError::ResNoColumns);
         }
 
@@ -413,45 +437,3 @@ impl Columns {
     }
 }
 
-#[derive(Clone)]
-struct ODBC {
-    /// The ODBC environment that handles connection pooling and we can request
-    /// connections from.
-    env: Environment,
-
-    /// Keep the connection string that we use to get a connection from the ODBC
-    /// manager. Since we rely on it for pooling we are going to request a connection
-    /// every time we need it. If the manager has one open and available it will
-    /// pass it to us, otherwise will open a new one.
-    conn_string: String,
-}
-
-impl ODBC {
-    fn new(config: SparkConfig) -> Result<Self> {
-        Self::activate_connection_pooling()?;
-
-        let mut env = Environment::new()?;
-        env.set_connection_pooling_matching(AttrCpMatch::Strict)?;
-
-        Ok(Self {
-            env,
-            conn_string: config.odbc_connection_string,
-        })
-    }
-
-    /// This must be done only once per process, before creating any new Environments.
-    /// More details:
-    /// https://docs.rs/odbc-api/latest/odbc_api/guide/index.html#connection-pooling
-    fn activate_connection_pooling() -> Result<()> {
-        unsafe {
-            Environment::set_connection_pooling(AttrConnectionPooling::DriverAware)
-                .map_err(Into::into)
-        }
-    }
-
-    fn get_conn(&self) -> Result<Connection> {
-        self.env
-            .connect_with_connection_string(&self.conn_string, ConnectionOptions::default())
-            .map_err(Into::into)
-    }
-}
