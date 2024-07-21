@@ -1,6 +1,6 @@
 use std::{char::DecodeUtf16Error, str::Utf8Error};
 
-use odbc_api::Error as ODBCError;
+use odbc_api::Error as OdbcError;
 use thiserror::Error;
 
 pub type Result<T> = core::result::Result<T, SparkError>;
@@ -8,7 +8,7 @@ pub type Result<T> = core::result::Result<T, SparkError>;
 #[derive(Error, Debug)]
 pub enum SparkError {
     #[error("ODBC error: {0}")]
-    ODBC(#[from] ODBCError),
+    Odbc(#[from] OdbcError),
     #[error("Response cursor with no columns")]
     ResNoColumns,
     #[error("Missing response column name")]

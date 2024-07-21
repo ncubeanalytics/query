@@ -4,11 +4,9 @@ use json::{object::Object as JsonObject, JsonValue};
 use odbc_api::{
     buffers::{AnyBuffer, AnySlice, BufferDesc, ColumnarAnyBuffer, ColumnarBuffer, NullableSlice},
     handles::StatementImpl,
-    sys::{AttrConnectionPooling, AttrCpMatch, Date, Time, Timestamp, NULL_DATA},
-    ColumnDescription, ConnectionOptions, Cursor, CursorImpl, Environment, Nullability,
-    ResultSetMetadata,
+    sys::{Date, Time, Timestamp, NULL_DATA},
+    ColumnDescription, Cursor, CursorImpl, Nullability, ResultSetMetadata,
 };
-use once_cell::sync::OnceCell;
 
 use lib::validate::ExtendedQueries;
 
@@ -16,9 +14,11 @@ use crate::config::SparkConfig;
 use crate::olap::Olap;
 
 mod error;
+mod odbc;
 mod sql;
 
 pub use error::{Result, SparkError};
+use odbc::ODBC;
 
 use self::sql::TotalsColumn;
 
@@ -27,8 +27,6 @@ const ROWS: &str = "rows";
 const ROW_COUNT: &str = "row_count";
 
 type ResCursor<'l> = CursorImpl<StatementImpl<'l>>;
-
-static ODBC_ENV: OnceCell<Environment> = OnceCell::new();
 
 #[async_trait]
 impl Olap for Spark {
@@ -52,14 +50,10 @@ impl Olap for Spark {
             .drilldown
             .is_empty();
 
-        let conn_string = self.config.odbc_connection_string.clone();
+        let odbc = self.odbc.clone();
 
         let json_response = tokio::task::spawn_blocking(move || {
-            // ODBC_ENV is initialized on Spark::new.
-            let conn = ODBC_ENV.get().unwrap().connect_with_connection_string(
-                conn_string.as_str(),
-                ConnectionOptions::default(),
-            )?;
+            let conn = odbc.get_conn()?;
 
             let mut json_response = JsonValue::Object(JsonObject::with_capacity(3));
             json_response[TOTALS] = json::object! {};
@@ -89,23 +83,14 @@ impl Olap for Spark {
 }
 
 pub struct Spark {
-    config: SparkConfig,
+    odbc: ODBC,
 }
 
 impl Spark {
     pub fn new(config: SparkConfig) -> Result<Self> {
-        ODBC_ENV.get_or_try_init(|| -> Result<Environment> {
-            unsafe {
-                Environment::set_connection_pooling(AttrConnectionPooling::DriverAware)?;
-            }
-
-            let mut env = Environment::new()?;
-            env.set_connection_pooling_matching(AttrCpMatch::Strict)?;
-
-            Ok(env)
-        })?;
-
-        Ok(Self { config })
+        Ok(Self {
+            odbc: ODBC::new(&config.odbc_connection_string)?,
+        })
     }
 }
 
@@ -395,15 +380,15 @@ impl Columns {
     // column data types:
     // https://docs.rs/odbc-api/latest/odbc_api/buffers/struct.ColumnarBuffer.html
     fn form_cursor(cursor: &mut ResCursor<'_>) -> Result<Self> {
-        let col_len = cursor.num_result_cols()?;
+        let col_len = cursor.num_result_cols()? as usize;
 
         if col_len <= 0 {
             return Err(SparkError::ResNoColumns);
         }
 
         let mut columns = Self {
-            names: Vec::with_capacity(col_len as usize),
-            buf_descs: Vec::with_capacity(col_len as usize),
+            names: Vec::with_capacity(col_len),
+            buf_descs: Vec::with_capacity(col_len),
         };
 
         let mut col_desc = ColumnDescription::default();
@@ -436,4 +421,3 @@ impl Columns {
         Ok(columns)
     }
 }
-
