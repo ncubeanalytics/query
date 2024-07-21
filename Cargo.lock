@@ -2805,7 +2805,7 @@ dependencies = [
 
 [[package]]
 name = "query_api"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "async-stream",
  "async-trait",
@@ -2838,7 +2838,7 @@ dependencies = [
 
 [[package]]
 name = "query_lib"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "chrono",
  "futures",
@@ -3580,7 +3580,7 @@ checksum = "7da8b5736845d9f2fcb837ea5d9e2628564b3b043a70948a3f0b778838c5fb4f"
 
 [[package]]
 name = "subscription_api"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "async-stream",
  "common",
@@ -3588,6 +3588,7 @@ dependencies = [
  "diesel",
  "diesel_migrations",
  "futures",
+ "percent-encoding",
  "query_lib",
  "serde",
  "tokio",
