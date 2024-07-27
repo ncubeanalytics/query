@@ -10,7 +10,8 @@ tracing = "0.1.40"
 futures = "0.3.30"
 async-stream = "0.3.5"
 diesel_migrations = "2.1.0"
-percent-encoding = "2.3.1"
+openssl = "0.10.66"
+postgres-openssl = "0.5.0"
 
 [dependencies.deadpool-postgres]
 version = "0.13.2"

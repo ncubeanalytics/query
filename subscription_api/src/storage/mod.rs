@@ -1,7 +1,9 @@
-use deadpool_postgres::{
-    Config as DeadpoolConfig, ManagerConfig, Pool, PoolConfig, RecyclingMethod, Runtime,
-};
-use tokio_postgres::{types::Json, NoTls};
+use deadpool_postgres::{Manager, ManagerConfig, Pool, RecyclingMethod, Runtime};
+use openssl::ssl::{SslConnector, SslMethod};
+use postgres_openssl::MakeTlsConnector;
+use std::str::FromStr;
+use tokio_postgres::types::Json;
+use tracing::warn;
 
 use lib::subscription::Subscription;
 
@@ -19,30 +21,36 @@ pub struct Storage {
 }
 
 impl Storage {
-    pub fn new(config: &PostgresConfig, run_migrations: bool) -> Result<Storage> {
-        let pool_config = Storage::new_dp_config(config);
+    pub async fn new(config: &PostgresConfig, run_migrations: bool) -> Result<Storage> {
+        let c = tokio_postgres::Config::from_str(&config.uri)?;
         if run_migrations {
-            migrations::run_migrations(&config, pool_config.password.as_deref())
+            migrations::run_migrations(&config)
         }
-        // does this pre-connect to postgres? asnwer: NO
-        let pool = pool_config.create_pool(Some(Runtime::Tokio1), NoTls)?;
+        let mgr_config = ManagerConfig {
+            // use verified, have seen instances where a connection is not in a usable state and not
+            // discarded
+            recycling_method: RecyclingMethod::Verified,
+        };
+
+        let builder = SslConnector::builder(SslMethod::tls())?;
+        let connector = MakeTlsConnector::new(builder.build());
+
+        let mgr = Manager::from_config(c, connector, mgr_config);
+
+        let pool = Pool::builder(mgr)
+            .runtime(Runtime::Tokio1)
+            .max_size(POOL_MAX_SIZE)
+            .build()?;
+
+        // check if db is available
+        if let Err(e) = pool.get().await {
+            warn!(
+                "Could not establish a database connection, is the database running? Error: {}",
+                e
+            )
+        }
 
         Ok(Storage { pool })
-    }
-
-    fn new_dp_config(pg_config: &PostgresConfig) -> DeadpoolConfig {
-        let mut dp_config = DeadpoolConfig::from(pg_config);
-
-        dp_config.manager = Some(ManagerConfig {
-            recycling_method: RecyclingMethod::Fast,
-        });
-
-        dp_config.pool = Some(PoolConfig {
-            max_size: POOL_MAX_SIZE,
-            ..PoolConfig::default()
-        });
-
-        dp_config
     }
 
     /// Returns the list of tenant subscriptions as JSON.
@@ -135,23 +143,5 @@ from subscriptions as s;
             // no row means subscription wasn't found or tenant id doesn't match
             .ok_or_else(|| StorageError::subscription_not_found(subscription_id))?
             .try_get("subscription")?)
-    }
-}
-
-impl From<&PostgresConfig> for DeadpoolConfig {
-    fn from(config: &PostgresConfig) -> DeadpoolConfig {
-        let mut dp_config = DeadpoolConfig::new();
-        dp_config.user = Some(config.user.clone());
-        if let Some(password_path) = &config.password_path {
-            let password = std::fs::read_to_string(password_path)
-                .expect(&format!("Failed to read file '{}'", password_path));
-            dp_config.password = Some(password);
-        }
-        dp_config.host = Some(config.host.clone());
-        dp_config.port = config.port;
-        dp_config.dbname = Some(config.db.clone());
-        dp_config.application_name = config.application_name.clone();
-
-        dp_config
     }
 }

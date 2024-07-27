@@ -28,7 +28,8 @@ impl Service {
             ))
         };
 
-        let storage = Storage::new(&config.postgres, config.service.run_db_migrations_on_start)?;
+        let storage =
+            Storage::new(&config.postgres, config.service.run_db_migrations_on_start).await?;
         let core = Core::new(storage, schemas.clone());
         let http_server = Server::start(&config.service, core.clone()).await;
 

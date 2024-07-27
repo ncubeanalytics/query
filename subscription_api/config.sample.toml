@@ -15,8 +15,4 @@ schema_service_url = "http://127.0.0.1:8089"
 address = "127.0.0.1:8999"
 
 [postgres]
-user = "dbuser"
-password_path = ""
-host = "localhost"
-port = 5432
-db = "db"
+uri_path = "path"
