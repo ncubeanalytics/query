@@ -3740,7 +3740,6 @@ dependencies = [
  "tokio",
  "tokio-postgres",
  "tracing",
- "tracing-actix-web",
 ]
 
 [[package]]
