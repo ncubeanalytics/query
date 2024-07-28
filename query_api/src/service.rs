@@ -3,26 +3,25 @@ use std::sync::Arc;
 
 use tracing::error;
 
-use lib::schema::start_schema_tracker;
+use lib::schema::{start_schema_tracker, SchemaTrackerHandle};
 
 use crate::config::{Config, SchemaTable};
 use crate::core::Core;
 use crate::error::Result;
 use crate::http::Server;
-use crate::olap::Olap;
 
-pub struct Service<O> {
-    core: Arc<Core<O>>,
+pub struct Service {
     http_server: Server,
+    schema_tracker_handle: Arc<SchemaTrackerHandle>,
 }
 
-impl<O> Service<O>
-where
-    O: Olap + Send + Sync + 'static,
-{
-    pub async fn start(config: Config, olap: O) -> Result<Service<O>> {
+impl Service {
+    pub async fn start<Olap>(config: Config, olap: Olap) -> Result<Service>
+    where
+        Olap: crate::olap::Olap + Send + Sync + 'static,
+    {
         // start schema tracker
-        let schema_tracker_handle = start_schema_tracker(&config.schema_tracker).await?;
+        let schema_tracker_handle = Arc::new(start_schema_tracker(&config.schema_tracker).await?);
 
         let schema_table: HashMap<String, String> = config
             .schema_table
@@ -30,12 +29,15 @@ where
             .map(|SchemaTable { schema_key, table }| (schema_key.clone(), table.clone()))
             .collect();
 
-        let core = Arc::new(Core::new(schema_tracker_handle, olap, schema_table));
+        let core = Core::new(schema_tracker_handle.clone(), olap, schema_table);
 
         // start http api server
-        let http_server = Server::start(&config, core.clone()).await;
+        let http_server = Server::start(&config, core).await?;
 
-        Ok(Service { core, http_server })
+        Ok(Service {
+            http_server,
+            schema_tracker_handle,
+        })
     }
 
     /// Make sure that core is no longer used anywhere before calling this
@@ -43,12 +45,12 @@ where
     pub async fn stop(self) {
         self.http_server.stop().await;
 
-        if let Ok(core) = Arc::try_unwrap(self.core) {
-            core.stop().await
+        if let Ok(schema_tracker_handle) = Arc::try_unwrap(self.schema_tracker_handle) {
+            if let Err(err) = schema_tracker_handle.stop().await {
+                error!("Error stopping schema tracker: {}", err);
+            }
         } else {
-            // TODO: Handle situation where core has more than one live
-            // reference (force close)
-            error!("Core has more than one reference alive");
+            error!("Schema tracker has more than one reference alive");
         }
     }
 }

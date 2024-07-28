@@ -1,104 +1,106 @@
 //! HTTP API server logic.
+use actix_web::error::ResponseError;
+use actix_web::http::StatusCode;
+use actix_web::middleware::Condition;
+use actix_web::HttpResponseBuilder;
+use actix_web::{dev::ServerHandle, web, App, HttpResponse, HttpServer, Responder};
+use std::time::Duration;
 
-use std::sync::Arc;
-
-use bytes::Bytes;
 use serde::Serialize;
 use serde_json::Error as SerdeJsonError;
-use tokio::{sync::oneshot, task, task::JoinHandle};
-use tracing::{debug, error, info};
-use warp::{
-    http::{HeaderMap, StatusCode},
-    reply::{self, Json, WithStatus},
-    Filter, Rejection,
-};
+use tokio::{task, task::JoinHandle};
+use tracing::{error, info};
 
 use lib::validate::error::ValidationError;
 
 use crate::olap::impls::adw::AzureDWError;
-use crate::{config::Config, core::Core, error::Error, olap::Olap};
+use crate::{config::Config, core::Core, error::Error};
 
 #[derive(Debug)]
 pub struct Server {
-    close_server: oneshot::Sender<()>,
-    server_task_handle: JoinHandle<()>,
+    server_handle: ServerHandle,
+    server_task_handle: JoinHandle<std::io::Result<()>>,
+}
+
+struct ServerState<Olap> {
+    core: Core<Olap>,
+    tenant_id: i32,
 }
 
 impl Server {
-    pub async fn start<O>(config: &Config, core: Arc<Core<O>>) -> Server
+    pub async fn start<Olap>(config: &Config, core: Core<Olap>) -> std::io::Result<Server>
     where
-        O: Olap + Send + Sync + 'static,
+        Olap: crate::olap::Olap + Send + Sync + 'static,
     {
-        let mut headers = HeaderMap::with_capacity(1);
-        headers.insert("Content-Type", "application/json".parse().unwrap());
+        let state = web::Data::new(ServerState {
+            core,
+            tenant_id: config.service.default_tenant_id,
+        });
+        let otel_metrics_enabled = config.logging.otel_metrics;
+        let sentry_enabled = config.logging.sentry.enabled;
 
-        let default_tenant_id = config.service.default_tenant_id;
+        let http_server = HttpServer::new(move || {
+            App::new()
+                .app_data(state.clone())
+                .wrap(common::logging::actix_web::tracing_logger())
+                .wrap(Condition::new(
+                    otel_metrics_enabled,
+                    actix_web_opentelemetry::RequestMetrics::default(),
+                ))
+                .wrap(Condition::new(sentry_enabled, sentry_actix::Sentry::new()))
+                .service(web::scope("/query").service(
+                    web::resource("/{schema_key}").route(web::post().to(Server::query::<Olap>)),
+                ))
+                .default_service(web::route().to(|| HttpResponse::NotFound()))
+        })
+        .disable_signals()
+        .keep_alive(Duration::from_secs(config.service.keepalive_seconds))
+        .workers(config.service.num_workers)
+        .bind(&config.service.address)?;
 
-        let query_filter = warp::post()
-            .map(move || core.clone())
-            .and(warp::any().map(move || default_tenant_id))
-            .and(warp::path!("query" / String))
-            // parse json in query_handler for easier error handling
-            .and(warp::body::bytes())
-            .and_then(Server::query_handler)
-            .recover(handle_error)
-            .with(reply::with::headers(headers));
+        // in case we bind to any available port
+        let bound_addrs = http_server.addrs();
+        info!("Server listening at {:?}", bound_addrs);
+        let server = http_server.run();
+        let server_handle = server.handle();
 
-        let (close_server, close_receiver) = oneshot::channel();
-
-        debug!(address = %config.service.address, "Starting HTTP server");
-
-        let (_, server) =
-            warp::serve(query_filter).bind_with_graceful_shutdown(config.service.address, async {
-                if let Err(e) = close_receiver.await {
-                    error!("Error receiving HTTP server close signal: {}", e);
-                }
-            });
-
-        info!("Started HTTP server");
-
-        Server {
+        Ok(Server {
             server_task_handle: task::spawn(server),
-            close_server,
-        }
+            server_handle,
+        })
     }
 
-    async fn query_handler<O>(
-        core: Arc<Core<O>>,
-        tenant_id: i32,
-        schema_key: String,
-        body: Bytes,
-    ) -> Result<impl warp::Reply, Rejection>
+    async fn query<Olap>(
+        state: web::Data<ServerState<Olap>>,
+        schema_key: web::Path<String>,
+        body: web::Bytes,
+    ) -> impl Responder
     where
-        O: Olap,
+        Olap: crate::olap::Olap + Send + Sync + 'static,
     {
         let query = serde_json::from_slice(&body).map_err(Error::from)?;
-        Ok(core
-            .run_query(query, tenant_id, &schema_key)
+        state
+            .core
+            .run_query(query, state.tenant_id, schema_key.into_inner().as_ref())
             .await
-            .map(|res| res.dump())?)
+            .map(|r| {
+                HttpResponseBuilder::new(StatusCode::OK)
+                    .content_type("application/json")
+                    .body(r.dump())
+            })
     }
 
     pub async fn stop(self) {
-        if self.close_server.send(()).is_err() {
-            error!("Could not send close signal to HTTP server. Channel receiver closed");
-            return;
-        }
+        info!("Stopping web server");
+        self.server_handle.stop(true).await;
 
         if let Err(e) = self.server_task_handle.await {
-            error!(
-                "Error waiting for HTTP server to shut down gracefully: {}",
-                e
-            );
+            error!("Error joining server task: {}", e);
         }
 
         info!("HTTP server stopped");
     }
 }
-
-// ERROR HANDLING
-
-impl warp::reject::Reject for Error {}
 
 #[derive(Debug, Serialize)]
 struct ApiErrors<E> {
@@ -194,47 +196,22 @@ impl From<&SerdeJsonError> for ApiError {
     }
 }
 
-/// Return proper status codes and error contents.
-async fn handle_error(err: Rejection) -> Result<WithStatus<Json>, Rejection> {
-    use ValidationError::*;
-
-    if let Some(err) = err.find::<Error>() {
-        let (status_code, body) = match err {
-            Error::ValidationList(errs) => (
-                StatusCode::BAD_REQUEST,
-                reply::json(&ApiErrors::validation_list(errs)),
-            ),
-            Error::Validation(err @ SchemaNotFound { .. })
-            | Error::Validation(err @ SchemaNotConfigured { .. }) => (
-                StatusCode::NOT_FOUND,
-                reply::json(&ApiErrors::validation(err)),
-            ),
-            Error::Validation(err) => (
-                StatusCode::BAD_REQUEST,
-                reply::json(&ApiErrors::validation(err)),
-            ),
+impl ResponseError for Error {
+    fn status_code(&self) -> StatusCode {
+        match self {
+            Error::ValidationList(_) => StatusCode::BAD_REQUEST,
+            Error::Validation(ValidationError::SchemaNotFound { .. })
+            | Error::Validation(ValidationError::SchemaNotConfigured { .. }) => {
+                StatusCode::NOT_FOUND
+            }
+            Error::Validation(_) => StatusCode::BAD_REQUEST,
             // serde is used to deserialize user queries
-            Error::SerdeJSON(err) => (StatusCode::BAD_REQUEST, reply::json(&ApiErrors::from(err))),
-            Error::AzureDWError(err) => {
-                error!(%err, "Encountered Azure DW error");
-                match err {
-                    AzureDWError::ServerUnavailable(_) => (
-                        StatusCode::SERVICE_UNAVAILABLE,
-                        reply::json(&ApiErrors::unavailable()),
-                    ),
-                    _ => (
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        reply::json(&ApiErrors::internal()),
-                    ),
-                }
-            }
-            Error::SparkError(err) => {
-                error!(%err, "Encountered Spark error");
-                (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    reply::json(&ApiError::internal()),
-                )
-            }
+            Error::SerdeJSON(_) => StatusCode::BAD_REQUEST,
+            Error::AzureDWError(err) => match err {
+                AzureDWError::ServerUnavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
+                _ => StatusCode::INTERNAL_SERVER_ERROR,
+            },
+            Error::SparkError(_) => StatusCode::INTERNAL_SERVER_ERROR,
 
             Error::Config(_)
             | Error::Logging(_)
@@ -245,18 +222,44 @@ async fn handle_error(err: Rejection) -> Result<WithStatus<Json>, Rejection> {
             | Error::ClickhouseHttp { .. }
             | Error::Reqwest(_)
             | Error::BadClickhouseHttpQuery { .. }
-            | Error::NoExtendedMainQuery => {
-                error!(%err, "Encountered internal error");
-                (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    reply::json(&ApiErrors::internal()),
-                )
-            }
-        };
-
-        return Ok(reply::with_status(body, status_code));
+            | Error::NoExtendedMainQuery => StatusCode::INTERNAL_SERVER_ERROR,
+        }
     }
 
-    // just leave other errors as they are
-    Err(err)
+    fn error_response(&self) -> HttpResponse {
+        let status_code = self.status_code();
+        let mut res = HttpResponse::build(status_code);
+
+        match self {
+            Error::ValidationList(errs) => res.json(&ApiErrors::validation_list(errs)),
+            Error::Validation(err) => res.json(&ApiErrors::validation(err)),
+            // serde is used to deserialize user queries
+            Error::SerdeJSON(err) => res.json(&ApiErrors::from(err)),
+            Error::AzureDWError(err) => {
+                error!("Encountered Azure DW error: {}", err);
+                match err {
+                    AzureDWError::ServerUnavailable(_) => res.json(&ApiErrors::unavailable()),
+                    _ => res.json(&ApiErrors::internal()),
+                }
+            }
+            Error::SparkError(err) => {
+                error!("Encountered Spark error: {:?}", err);
+                res.json(&ApiErrors::internal())
+            }
+
+            err @ (Error::Config(_)
+            | Error::Logging(_)
+            | Error::IO(_)
+            | Error::Kafka(_)
+            | Error::Json(_)
+            | Error::Schema(_)
+            | Error::ClickhouseHttp { .. }
+            | Error::Reqwest(_)
+            | Error::BadClickhouseHttpQuery { .. }
+            | Error::NoExtendedMainQuery) => {
+                error!("Encountered internal error: {}", err);
+                res.json(&ApiErrors::internal())
+            }
+        }
+    }
 }

@@ -302,7 +302,10 @@ async fn schema_tracker_task(
         return;
     }
 
-    debug!(%schema_service_url, "Loading schema definitions from schema service");
+    debug!(
+        "Loading schema definitions from schema service {}",
+        schema_service_url
+    );
     match query_schemas(schema_service_url).await {
         Ok(result) => {
             debug!(
@@ -321,8 +324,15 @@ async fn schema_tracker_task(
             return;
         }
     }
-
-    info!("Loaded {} schema definitions", schemas.len());
+    info!(
+        "Loaded {} schema definitions: {}",
+        schemas.len(),
+        schemas
+            .keys()
+            .map(|s| format!("'{}'", s))
+            .collect::<Vec<_>>()
+            .join(",")
+    );
 
     let mut schema_stream = consumer.stream();
 
@@ -378,7 +388,7 @@ fn handle_new_schema_msg(
     let schema = schema_from_message(&msg)?;
     let schema_key = schema.key.clone();
     schemas.insert(schema_key.clone(), Arc::new(schema));
-    debug!(%schema_key, "Added schema definition");
+    debug!("Added schema definition: '{}'", schema_key);
 
     Ok(())
 }

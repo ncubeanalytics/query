@@ -3,33 +3,32 @@
 
 use json::JsonValue;
 use std::collections::HashMap;
-use tracing::error;
+use std::sync::Arc;
 
 use lib::query::Query;
 use lib::schema::SchemaTrackerHandle;
 use lib::validate::{error::ValidationError, validate_extend};
 
 use crate::error::Result;
-use crate::olap::Olap;
 
 #[derive(Debug)]
-pub struct Core<O> {
-    schemas: SchemaTrackerHandle,
-    olap: O,
+pub struct Core<Olap> {
+    schema_tracker_handle: Arc<SchemaTrackerHandle>,
+    olap: Olap,
     schema_table: HashMap<String, String>,
 }
 
-impl<O> Core<O>
+impl<Olap> Core<Olap>
 where
-    O: Olap,
+    Olap: crate::olap::Olap,
 {
     pub fn new(
-        schemas: SchemaTrackerHandle,
-        olap: O,
+        schema_tracker_handle: Arc<SchemaTrackerHandle>,
+        olap: Olap,
         schema_table: HashMap<String, String>,
-    ) -> Core<O> {
+    ) -> Core<Olap> {
         Core {
-            schemas,
+            schema_tracker_handle,
             olap,
             schema_table,
         }
@@ -43,7 +42,7 @@ where
     ) -> Result<JsonValue> {
         // get the schema
         let schema = self
-            .schemas
+            .schema_tracker_handle
             .get(schema_key)
             .await?
             .ok_or_else(|| ValidationError::schema_not_found(schema_key))?;
@@ -63,11 +62,5 @@ where
 
         // run the query
         self.olap.run(&extended, table).await
-    }
-
-    pub async fn stop(self) {
-        if let Err(err) = self.schemas.stop().await {
-            error!(%err, "Error closing schema tracker");
-        }
     }
 }

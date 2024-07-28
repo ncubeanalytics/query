@@ -127,11 +127,10 @@ impl Server {
 
     pub async fn stop(self) {
         info!("Stopping web server");
-        // true means gracefully
         self.server_handle.stop(true).await;
 
-        if let Err(err) = self.server_task_handle.await {
-            error!(%err, "Error joining server task");
+        if let Err(e) = self.server_task_handle.await {
+            error!("Error joining server task: {}", e);
         }
 
         info!("HTTP server stopped");
