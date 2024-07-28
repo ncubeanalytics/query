@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use tracing::error;
 
-use lib::schema::SchemaTracker;
+use lib::schema::start_schema_tracker;
 
 use crate::config::{Config, SchemaTable};
 use crate::core::Core;
@@ -22,7 +22,7 @@ where
 {
     pub async fn start(config: Config, olap: O) -> Result<Service<O>> {
         // start schema tracker
-        let schemas = SchemaTracker::start(&config.schema_tracker).await?;
+        let schema_tracker_handle = start_schema_tracker(&config.schema_tracker).await?;
 
         let schema_table: HashMap<String, String> = config
             .schema_table
@@ -30,7 +30,7 @@ where
             .map(|SchemaTable { schema_key, table }| (schema_key.clone(), table.clone()))
             .collect();
 
-        let core = Arc::new(Core::new(schemas, olap, schema_table));
+        let core = Arc::new(Core::new(schema_tracker_handle, olap, schema_table));
 
         // start http api server
         let http_server = Server::start(&config, core.clone()).await;

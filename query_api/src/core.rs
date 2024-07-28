@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use tracing::error;
 
 use lib::query::Query;
-use lib::schema::SchemaTracker;
+use lib::schema::SchemaTrackerHandle;
 use lib::validate::{error::ValidationError, validate_extend};
 
 use crate::error::Result;
@@ -14,7 +14,7 @@ use crate::olap::Olap;
 
 #[derive(Debug)]
 pub struct Core<O> {
-    schemas: SchemaTracker,
+    schemas: SchemaTrackerHandle,
     olap: O,
     schema_table: HashMap<String, String>,
 }
@@ -23,7 +23,11 @@ impl<O> Core<O>
 where
     O: Olap,
 {
-    pub fn new(schemas: SchemaTracker, olap: O, schema_table: HashMap<String, String>) -> Core<O> {
+    pub fn new(
+        schemas: SchemaTrackerHandle,
+        olap: O,
+        schema_table: HashMap<String, String>,
+    ) -> Core<O> {
         Core {
             schemas,
             olap,

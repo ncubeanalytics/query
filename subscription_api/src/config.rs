@@ -25,6 +25,8 @@ pub struct ServiceConfig {
     pub address: SocketAddr,
     pub default_tenant_id: i32,
     pub run_db_migrations_on_start: bool,
+    pub keepalive_seconds: u64,
+    pub num_workers: usize,
 }
 
 impl Default for ServiceConfig {
@@ -33,6 +35,8 @@ impl Default for ServiceConfig {
             address: ([127, 0, 0, 1], 9001).into(),
             default_tenant_id: 1,
             run_db_migrations_on_start: true,
+            keepalive_seconds: 300,
+            num_workers: num_cpus::get_physical(),
         }
     }
 }
