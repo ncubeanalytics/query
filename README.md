@@ -1,6 +1,29 @@
 # Query workspace
 Contains query related services and libraries.
 
+## Spark
+
+To query Spark through ODBC
+
+Install unixodbc
+```sh
+sudo apt-get install unixodbc unixodbc-dev odbcinst
+```
+
+Download Spark ODBC driver from databricks https://www.databricks.com/spark/odbc-drivers-download
+
+Install Spark ODBC driver dependencies
+
+```sh
+sudo apt-get install libsasl2-modules-gssapi-mit
+```
+
+Install the downloaded Spark ODBC deb package
+
+```sh
+sudo dpkg -i simbaspark_2.8.2.1013-2_amd64.deb
+```
+
 ## Git submodules
 
 Grab the `common` submodule with
