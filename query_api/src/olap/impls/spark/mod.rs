@@ -7,6 +7,7 @@ use odbc_api::{
     sys::{Date, Time, Timestamp, NULL_DATA},
     ColumnDescription, Cursor, CursorImpl, Nullability, ResultSetMetadata,
 };
+use tracing::debug;
 
 use lib::validate::ExtendedQueries;
 
@@ -40,7 +41,7 @@ impl Olap for Spark {
         let totals_column = sql_query.totals_column;
         let query = sql_query.query;
 
-        eprintln!("sql query:\n{}\n", query);
+        debug!("Built SQL query\n{}", query);
 
         let has_drilldown = !extended_queries
             .queries
