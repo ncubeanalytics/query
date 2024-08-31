@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use tracing::{error, info};
 
-use lib::schema::SchemaTracker;
+use lib::schema::{start_schema_tracker, SchemaTrackerHandle};
 
 use crate::config::Config;
 use crate::core::Core;
@@ -11,41 +11,38 @@ use crate::http::Server;
 use crate::storage::Storage;
 
 pub struct Service {
-    core: Core,
     http_server: Server,
-    schemas: Option<Arc<SchemaTracker>>,
+    schema_tracker_handle: Option<Arc<SchemaTrackerHandle>>,
 }
 
 impl Service {
     pub async fn start(config: &Config) -> Result<Service> {
-        // start schema tracker
-        let schemas = if config.schema_tracker.disabled {
+        let schema_tracker_handle = if config.schema_tracker.disabled {
             info!("Schema tracker is disabled");
             None
         } else {
             Some(Arc::new(
-                SchemaTracker::start(&config.schema_tracker).await?,
+                start_schema_tracker(&config.schema_tracker).await?,
             ))
         };
 
-        let storage = Storage::new(&config.postgres, config.service.run_db_migrations_on_start)?;
-        let core = Core::new(storage, schemas.clone());
-        let http_server = Server::start(&config.service, core.clone()).await;
+        let storage =
+            Storage::new(&config.postgres, config.service.run_db_migrations_on_start).await?;
+        let core = Core::new(storage, schema_tracker_handle.clone());
+        let http_server = Server::start(&config, core).await?;
 
         Ok(Service {
-            core,
             http_server,
-            schemas,
+            schema_tracker_handle,
         })
     }
 
     pub async fn stop(self) {
         self.http_server.stop().await;
-        self.core.stop();
 
-        if let Some(schemas) = self.schemas {
-            if let Ok(schemas) = Arc::try_unwrap(schemas) {
-                if let Err(err) = schemas.stop().await {
+        if let Some(schema_tracker_handle) = self.schema_tracker_handle {
+            if let Ok(schema_tracker_handle) = Arc::try_unwrap(schema_tracker_handle) {
+                if let Err(err) = schema_tracker_handle.stop().await {
                     error!("Error stopping schema tracker: {}", err);
                 }
             } else {

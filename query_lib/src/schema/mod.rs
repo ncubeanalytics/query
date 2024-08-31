@@ -101,7 +101,7 @@ impl fmt::Display for DataType {
 
 /// Handler for task that handles in-memory schema definitions.
 #[derive(Debug)]
-pub struct SchemaTracker {
+pub struct SchemaTrackerHandle {
     handle: JoinHandle<()>,
     cmd_tx: mpsc::Sender<TaskCmd>,
 }
@@ -112,86 +112,87 @@ mod librdkafka_config {
 }
 
 const AUTO_OFFSET_RESET_LATEST: &str = "latest";
+const KAFKA_SCHEMA_CONSUMER_GROUP_PREFIX: &'static str = "ncube_query_schema_consumer_";
 
-impl SchemaTracker {
-    const KAFKA_SCHEMA_CONSUMER_GROUP_PREFIX: &'static str = "ncube_query_schema_consumer_";
+fn create_schema_consumer_config(librdkafka: &LibrdkafkaConfig) -> ClientConfig {
+    let mut config = ClientConfig::new();
 
-    fn create_schema_consumer_config(librdkafka: &LibrdkafkaConfig) -> ClientConfig {
-        let mut config = ClientConfig::new();
-
-        for (key, value) in &librdkafka.config {
-            config.set(key, value);
-        }
-        if let Some(sasl_password_path) = &librdkafka.secrets.sasl_password_path {
-            let content = std::fs::read_to_string(sasl_password_path).unwrap();
-            config.set("sasl.password", content);
-        }
-        // configure group.id to a unique random identifier, making sure this is an exclusive
-        // consumer group not shared with any other consumer
-        let group_id =
-            Self::KAFKA_SCHEMA_CONSUMER_GROUP_PREFIX.to_owned() + &uuid::Uuid::new_v4().to_string();
-        if let Some(conf_group_id) = config.get(librdkafka_config::GROUP_ID) {
-            warn!(
+    for (key, value) in &librdkafka.config {
+        config.set(key, value);
+    }
+    if let Some(sasl_password_path) = &librdkafka.secrets.sasl_password_path {
+        let content = std::fs::read_to_string(sasl_password_path).unwrap();
+        config.set("sasl.password", content);
+    }
+    // configure group.id to a unique random identifier, making sure this is an exclusive
+    // consumer group not shared with any other consumer
+    let group_id =
+        KAFKA_SCHEMA_CONSUMER_GROUP_PREFIX.to_owned() + &uuid::Uuid::new_v4().to_string();
+    if let Some(conf_group_id) = config.get(librdkafka_config::GROUP_ID) {
+        warn!(
                 "Librdkafka configuration property '{}' cannot be set to '{}' and will be overriden with '{}'",
                 librdkafka_config::GROUP_ID, conf_group_id, group_id);
-        }
-        config.set(librdkafka_config::GROUP_ID, group_id);
+    }
+    config.set(librdkafka_config::GROUP_ID, group_id);
 
-        // configure auto.offset.reset to latest, we will grab all schemas from the schema service
-        // and pick up later additions from kafka
-        if let Some(conf_auto_offset_reset) = config.get(librdkafka_config::AUTO_OFFSET_RESET) {
-            if conf_auto_offset_reset != AUTO_OFFSET_RESET_LATEST {
-                warn!(
+    // configure auto.offset.reset to latest, we will grab all schemas from the schema service
+    // and pick up later additions from kafka
+    if let Some(conf_auto_offset_reset) = config.get(librdkafka_config::AUTO_OFFSET_RESET) {
+        if conf_auto_offset_reset != AUTO_OFFSET_RESET_LATEST {
+            warn!(
                     "Librdkafka configuration property '{}' cannot be set to '{}' and will be overriden with '{}'",
                     librdkafka_config::AUTO_OFFSET_RESET, conf_auto_offset_reset, AUTO_OFFSET_RESET_LATEST);
-            }
         }
-        config.set(
-            librdkafka_config::AUTO_OFFSET_RESET,
-            AUTO_OFFSET_RESET_LATEST,
-        );
-        config
     }
+    config.set(
+        librdkafka_config::AUTO_OFFSET_RESET,
+        AUTO_OFFSET_RESET_LATEST,
+    );
+    config
+}
 
-    pub async fn start(schema_config: &SchemaTrackerConfig) -> Result<SchemaTracker> {
-        // create kafka schema definition consumer
-        let consumer_config = Self::create_schema_consumer_config(&schema_config.librdkafka);
-        let consumer = consumer_config.create()?;
+pub async fn start_schema_tracker(
+    schema_config: &SchemaTrackerConfig,
+) -> Result<SchemaTrackerHandle> {
+    // create kafka schema definition consumer
+    let consumer_config = create_schema_consumer_config(&schema_config.librdkafka);
+    let consumer = consumer_config.create()?;
 
-        let (cmd_tx, cmd_rx) = mpsc::channel(CHAN_CAP);
-        let (startup_status_tx, startup_status_rx) = oneshot::channel();
+    let (cmd_tx, cmd_rx) = mpsc::channel(CHAN_CAP);
+    let (startup_status_tx, startup_status_rx) = oneshot::channel();
 
-        debug!(
-            kafka = %schema_config
-                .librdkafka
-                .config
-                .get("bootstrap.servers")
-                .unwrap_or(&"<no bootstrap.servers specified>".to_owned()),
-            "Starting schema tracking, will connect to Kafka",
-        );
+    debug!(
+        kafka = %schema_config
+            .librdkafka
+            .config
+            .get("bootstrap.servers")
+            .unwrap_or(&"<no bootstrap.servers specified>".to_owned()),
+        "Starting schema tracking, will connect to Kafka",
+    );
 
-        // start task
-        let schema_service_url = schema_config.schema_service_url.clone();
-        let topic = schema_config.topic.clone();
-        let handle = task::spawn(async move {
-            schema_tracker_task(
-                consumer,
-                &topic,
-                cmd_rx,
-                startup_status_tx,
-                &schema_service_url,
-            )
-            .await
-        });
+    // start task
+    let schema_service_url = schema_config.schema_service_url.clone();
+    let topic = schema_config.topic.clone();
+    let handle = task::spawn(async move {
+        schema_tracker_task(
+            consumer,
+            &topic,
+            cmd_rx,
+            startup_status_tx,
+            &schema_service_url,
+        )
+        .await
+    });
 
-        // return the error if task startup fails
-        startup_status_rx
-            .await
-            .expect("Could not receive schema tracking task startup status")?;
+    // return the error if task startup fails
+    startup_status_rx
+        .await
+        .expect("Could not receive schema tracking task startup status")?;
 
-        Ok(SchemaTracker { handle, cmd_tx })
-    }
+    Ok(SchemaTrackerHandle { handle, cmd_tx })
+}
 
+impl SchemaTrackerHandle {
     pub async fn stop(self) -> Result<()> {
         debug!("Sending stop command to schema tracking task");
 
@@ -301,7 +302,10 @@ async fn schema_tracker_task(
         return;
     }
 
-    debug!(%schema_service_url, "Loading schema definitions from schema service");
+    debug!(
+        "Loading schema definitions from schema service {}",
+        schema_service_url
+    );
     match query_schemas(schema_service_url).await {
         Ok(result) => {
             debug!(
@@ -320,8 +324,15 @@ async fn schema_tracker_task(
             return;
         }
     }
-
-    info!("Loaded {} schema definitions", schemas.len());
+    info!(
+        "Loaded {} schema definitions: {}",
+        schemas.len(),
+        schemas
+            .keys()
+            .map(|s| format!("'{}'", s))
+            .collect::<Vec<_>>()
+            .join(",")
+    );
 
     let mut schema_stream = consumer.stream();
 
@@ -377,7 +388,7 @@ fn handle_new_schema_msg(
     let schema = schema_from_message(&msg)?;
     let schema_key = schema.key.clone();
     schemas.insert(schema_key.clone(), Arc::new(schema));
-    debug!(%schema_key, "Added schema definition");
+    debug!("Added schema definition: '{}'", schema_key);
 
     Ok(())
 }

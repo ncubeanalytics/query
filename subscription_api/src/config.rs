@@ -25,6 +25,8 @@ pub struct ServiceConfig {
     pub address: SocketAddr,
     pub default_tenant_id: i32,
     pub run_db_migrations_on_start: bool,
+    pub keepalive_seconds: u64,
+    pub num_workers: usize,
 }
 
 impl Default for ServiceConfig {
@@ -33,30 +35,28 @@ impl Default for ServiceConfig {
             address: ([127, 0, 0, 1], 9001).into(),
             default_tenant_id: 1,
             run_db_migrations_on_start: true,
+            keepalive_seconds: 300,
+            num_workers: num_cpus::get_physical(),
         }
     }
 }
 
 #[derive(Debug, Deserialize)]
-#[serde(default)]
-pub struct PostgresConfig {
-    pub user: String,
-    pub password_path: Option<String>,
-    pub host: String,
-    pub port: Option<u16>,
-    pub db: String,
-    pub application_name: Option<String>,
+pub struct PostgresConfigPath {
+    pub uri_path: String,
 }
 
-impl Default for PostgresConfig {
-    fn default() -> PostgresConfig {
+#[derive(Debug, Deserialize)]
+#[serde(from = "PostgresConfigPath")]
+pub struct PostgresConfig {
+    pub uri: String,
+}
+
+impl From<PostgresConfigPath> for PostgresConfig {
+    fn from(c: PostgresConfigPath) -> PostgresConfig {
         PostgresConfig {
-            user: "query_subscription".to_owned(),
-            password_path: None,
-            host: "localhost".to_owned(),
-            port: Some(15432),
-            db: "query_subscription".to_owned(),
-            application_name: Some("ncube_query_subscription_service".to_owned()),
+            uri: std::fs::read_to_string(&c.uri_path)
+                .expect(&format!("Failed to read '{}'", c.uri_path)),
         }
     }
 }

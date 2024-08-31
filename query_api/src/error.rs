@@ -10,7 +10,7 @@ use serde_json::Error as SerdeJsonError;
 use lib::schema::error::Error as SchemaError;
 use lib::validate::error::*;
 
-use crate::olap::impls::adw::AzureDWError;
+use crate::olap::impls::{adw::AzureDWError, spark::SparkError};
 use common::config::ConfigError;
 use common::logging::LoggingError;
 
@@ -37,6 +37,7 @@ pub enum Error {
         details: String,
     },
     AzureDWError(AzureDWError),
+    SparkError(SparkError),
     Validation(ValidationError),
     ValidationList(Vec<ValidationError>),
     /// Used when the list of extended queries does not contain at least 1 (the
@@ -76,6 +77,7 @@ impl fmt::Display for Error {
                 status, details
             ),
             AzureDWError(e) => write!(f, "Azure DW error: {}", e),
+            SparkError(e) => write!(f, "Spark error: {}", e),
             Validation(e) => write!(f, "Validation error: {}", e),
             ValidationList(e) => {
                 write!(f, "Validation errors: ")?;
@@ -106,6 +108,7 @@ impl StdError for Error {
             Reqwest(e) => Some(e),
             BadClickhouseHttpQuery { .. } => None,
             AzureDWError(e) => Some(e),
+            SparkError(e) => Some(e),
             Validation(e) => Some(e),
             ValidationList(_) => None,
             NoExtendedMainQuery => None,
@@ -164,6 +167,12 @@ impl From<ReqError> for Error {
 impl From<AzureDWError> for Error {
     fn from(e: AzureDWError) -> Error {
         Error::AzureDWError(e)
+    }
+}
+
+impl From<SparkError> for Error {
+    fn from(e: SparkError) -> Error {
+        Error::SparkError(e)
     }
 }
 

@@ -4,3 +4,15 @@ POST {{host}}/query/schema1
 Content-Type: application/json
 
 {"metrics": [{"op": "count"}]}
+
+
+### Run query 2
+
+POST {{host}}/query/schema1
+Content-Type: application/json
+
+{"metrics": [
+  {"op": "sum", "fields": ["b"]},
+  {"op": "count"},
+  {"op": "count", "distinct_on": ["a"]}
+]}

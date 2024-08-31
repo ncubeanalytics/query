@@ -1,23 +1,28 @@
 //! HTTP API server logic.
+use actix_web::error::{JsonPayloadError, ResponseError};
+use actix_web::http::StatusCode;
+use actix_web::middleware::Condition;
+use actix_web::HttpResponseBuilder;
+use actix_web::{dev::ServerHandle, web, App, HttpResponse, HttpServer, Responder};
 use serde::{Deserialize, Serialize, Serializer};
-use tokio::{sync::oneshot, task, task::JoinHandle};
-use tracing::{debug, error, info};
-use warp::http::{HeaderMap, Response};
-use warp::{filters::body::BodyDeserializeError as DeserializeError, Filter, Rejection};
+use std::fmt::{Debug, Display, Formatter};
+use std::time::Duration;
+use tokio::{task, task::JoinHandle};
+use tracing::{error, info};
 
 use lib::subscription::Subscription;
 use lib::validate::error::ValidationError as LibValidationError;
 
-use crate::config::ServiceConfig;
+use crate::config::Config;
 use crate::core::Core;
-use crate::error::Error;
+use crate::error::{Error, Result};
 use crate::storage::error::StorageError;
 use crate::validate::error::ValidationError;
 
 #[derive(Debug)]
 pub struct Server {
-    close_server: oneshot::Sender<()>,
-    server_task_handle: JoinHandle<()>,
+    server_handle: ServerHandle,
+    server_task_handle: JoinHandle<std::io::Result<()>>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -27,171 +32,132 @@ struct ListQueryParams {
     query: Option<String>,
 }
 
+struct ServerState {
+    core: Core,
+    tenant_id: i32,
+}
+
 impl Server {
-    pub async fn start(config: &ServiceConfig, core: Core) -> Server {
-        let (close_server, close_receiver) = oneshot::channel();
+    pub async fn start(config: &Config, core: Core) -> Result<Server> {
+        let state = web::Data::new(ServerState {
+            core,
+            tenant_id: config.service.default_tenant_id,
+        });
+        let otel_metrics_enabled = config.logging.otel_metrics;
+        let sentry_enabled = config.logging.sentry.enabled;
 
-        let endpoints = Server::endpoints(core, config.default_tenant_id);
+        let http_server = HttpServer::new(move || {
+            let json_cfg =
+                web::JsonConfig::default().error_handler(|err, _req| JsonInputError(err).into());
 
-        debug!(address = %config.address, "Starting HTTP server");
+            App::new()
+                .app_data(json_cfg)
+                .app_data(state.clone())
+                .wrap(common::logging::actix_web::tracing_logger())
+                .wrap(Condition::new(
+                    otel_metrics_enabled,
+                    actix_web_opentelemetry::RequestMetrics::default(),
+                ))
+                .wrap(Condition::new(sentry_enabled, sentry_actix::Sentry::new()))
+                .service(
+                    web::scope("/subscription")
+                        .service(
+                            web::resource("")
+                                .route(web::get().to(Server::list))
+                                .route(web::post().to(Server::create)),
+                        )
+                        .service(web::resource("/{id}").route(web::delete().to(Server::remove))),
+                )
+                .default_service(web::route().to(|| HttpResponse::NotFound()))
+        })
+        .disable_signals()
+        .keep_alive(Duration::from_secs(config.service.keepalive_seconds))
+        .workers(config.service.num_workers)
+        .bind(&config.service.address)?;
 
-        let (_, server) =
-            warp::serve(endpoints).bind_with_graceful_shutdown(config.address, async {
-                if let Err(e) = close_receiver.await {
-                    error!("Error receiving HTTP server close signal: {}", e);
-                }
-            });
+        // in case we bind to any available port
+        let bound_addrs = http_server.addrs();
+        info!("Server listening at {:?}", bound_addrs);
+        let server = http_server.run();
+        let server_handle = server.handle();
 
-        Server {
+        Ok(Server {
             server_task_handle: task::spawn(server),
-            close_server,
-        }
+            server_handle,
+        })
     }
 
-    fn endpoints(
-        core: Core,
-        default_tenant_id: i32,
-    ) -> impl Filter<Extract = impl warp::Reply, Error = Rejection> + Clone {
-        // endpoints to:
-        // list, add, remove
-        // subscriptions
-
-        let mut headers = HeaderMap::with_capacity(1);
-        headers.insert("Content-Type", "application/json".parse().unwrap());
-
-        let subscriptions = warp::path("subscription")
-            .map(move || core.clone())
-            .and(warp::any().map(move || default_tenant_id));
-
-        let list = subscriptions
-            .clone()
-            .and(warp::get())
-            .and(warp::query::<ListQueryParams>())
-            .and_then(Server::list_handler);
-
-        let add = subscriptions
-            .clone()
-            .and(warp::post())
-            .and(warp::body::json::<Subscription>())
-            .and_then(Server::add_handler);
-
-        let remove = subscriptions
-            .and(warp::path::param::<i32>())
-            .and(warp::delete())
-            .and_then(Server::remove_handler);
-
-        list.or(add)
-            .or(remove)
-            .recover(Server::handle_error)
-            .with(warp::reply::with::headers(headers))
-    }
-
-    async fn list_handler(
-        core: Core,
-        tenant_id: i32,
-        query_params: ListQueryParams,
-    ) -> Result<impl warp::Reply, Rejection> {
-        Ok(core
+    async fn list(
+        state: web::Data<ServerState>,
+        query_params: web::Query<ListQueryParams>,
+    ) -> impl Responder {
+        state
+            .core
             .list(
-                tenant_id,
+                state.tenant_id,
                 query_params.schema_key.as_deref(),
                 query_params.delivery_type.as_deref(),
                 query_params.query.as_deref(),
             )
-            .await?)
+            .await
+            .map(|r| json_res_builder(StatusCode::OK).body(r))
     }
 
-    async fn add_handler(
-        core: Core,
-        tenant_id: i32,
-        subscription: Subscription,
-    ) -> Result<impl warp::Reply, Rejection> {
-        let data = core.add(tenant_id, &subscription).await?;
-        Ok(Response::builder().status(201).body(data).unwrap())
+    async fn create(
+        state: web::Data<ServerState>,
+        subscription: web::Json<Subscription>,
+    ) -> impl Responder {
+        state
+            .core
+            .add(state.tenant_id, &subscription)
+            .await
+            .map(|r| json_res_builder(StatusCode::CREATED).body(r))
     }
 
-    async fn remove_handler(
-        core: Core,
-        tenant_id: i32,
-        subscription_id: i32,
-    ) -> Result<impl warp::Reply, Rejection> {
-        Ok(core.remove(tenant_id, subscription_id).await?)
-    }
-
-    async fn handle_error(
-        err: Rejection,
-    ) -> Result<warp::reply::WithStatus<warp::reply::Json>, Rejection> {
-        if let Some(err) = err.find::<Error>() {
-            let (status_code, body) = match err {
-                Error::Validation(
-                    err @ ValidationError::Lib(LibValidationError::SchemaNotFound { .. }),
-                )
-                | Error::Validation(
-                    err @ ValidationError::Lib(LibValidationError::SchemaNotConfigured { .. }),
-                ) => (
-                    warp::http::StatusCode::NOT_FOUND,
-                    warp::reply::json(&ApiErrors::validation(err)),
-                ),
-                Error::Validation(err) => (
-                    warp::http::StatusCode::BAD_REQUEST,
-                    warp::reply::json(&ApiErrors::validation(err)),
-                ),
-                Error::ValidationList(errs) => (
-                    warp::http::StatusCode::BAD_REQUEST,
-                    warp::reply::json(&ApiErrors::validation_list(errs)),
-                ),
-                Error::Storage(e @ StorageError::SubscriptionNotFound { .. }) => (
-                    warp::http::StatusCode::NOT_FOUND,
-                    warp::reply::json(&ApiErrors::service(e)),
-                ),
-                Error::Config(_)
-                | Error::Logging(_)
-                | Error::IO(_)
-                | Error::Schema(_)
-                | Error::Storage(_) => {
-                    error!(%err, "Encountered internal error");
-
-                    (
-                        warp::http::StatusCode::INTERNAL_SERVER_ERROR,
-                        warp::reply::json(&ApiErrors::internal()),
-                    )
-                }
-            };
-
-            return Ok(warp::reply::with_status(body, status_code));
-        }
-
-        // return JSON on parsing errors
-        if let Some(err) = err.find::<DeserializeError>() {
-            return Ok(warp::reply::with_status(
-                warp::reply::json(&ApiErrors::from(err)),
-                warp::http::StatusCode::BAD_REQUEST,
-            ));
-        }
-
-        Err(err)
+    async fn remove(
+        state: web::Data<ServerState>,
+        subscription_id: web::Path<i32>,
+    ) -> impl Responder {
+        state
+            .core
+            .remove(state.tenant_id, subscription_id.into_inner())
+            .await
+            .map(|r| json_res_builder(StatusCode::OK).body(r))
     }
 
     pub async fn stop(self) {
-        if self.close_server.send(()).is_err() {
-            error!("Could not send close signal to HTTP server. Channel receiver closed");
-            return;
-        }
+        info!("Stopping web server");
+        self.server_handle.stop(true).await;
 
         if let Err(e) = self.server_task_handle.await {
-            error!(
-                "Error waiting for HTTP server to shut down gracefully: {}",
-                e
-            );
+            error!("Error joining server task: {}", e);
         }
 
         info!("HTTP server stopped");
     }
 }
 
-// ERROR HANDLING TYPES
+#[derive(Debug)]
+struct JsonInputError(JsonPayloadError);
 
-impl warp::reject::Reject for Error {}
+impl Display for JsonInputError {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}
+
+impl ResponseError for JsonInputError {
+    fn error_response(&self) -> HttpResponse {
+        let status_code = self.0.status_code();
+        let mut res = HttpResponse::build(status_code);
+        res.json(ApiErrors {
+            errors: vec![ApiError {
+                error: "parse_json",
+                description: self.0.to_string(),
+            }],
+        })
+    }
+}
 
 #[derive(Debug, Serialize)]
 struct ApiErrors<E> {
@@ -231,14 +197,6 @@ impl ApiErrors<ApiError> {
     }
 }
 
-impl From<&DeserializeError> for ApiErrors<ApiError> {
-    fn from(e: &DeserializeError) -> ApiErrors<ApiError> {
-        ApiErrors {
-            errors: vec![ApiError::from(e)],
-        }
-    }
-}
-
 #[derive(Debug, Serialize)]
 struct ApiError {
     error: &'static str,
@@ -250,15 +208,6 @@ impl ApiError {
         ApiError {
             error: "internal_server_error",
             description: "Internal server error".to_string(),
-        }
-    }
-}
-
-impl From<&DeserializeError> for ApiError {
-    fn from(e: &DeserializeError) -> ApiError {
-        ApiError {
-            error: "parse_json",
-            description: e.to_string(),
         }
     }
 }
@@ -283,7 +232,10 @@ impl<'v> From<&'v ValidationError> for ApiValidationError<'v> {
 }
 
 /// Custom validation error serialization to remove the extra "Lib" layer.
-fn serialize_validation_error<S>(err: &ValidationError, serializer: S) -> Result<S::Ok, S::Error>
+fn serialize_validation_error<S>(
+    err: &ValidationError,
+    serializer: S,
+) -> std::result::Result<S::Ok, S::Error>
 where
     S: Serializer,
 {
@@ -313,6 +265,49 @@ where
         ApiServiceError {
             description: err.to_string(),
             err,
+        }
+    }
+}
+
+fn json_res_builder(status_code: StatusCode) -> HttpResponseBuilder {
+    let mut builder = HttpResponseBuilder::new(status_code);
+    builder.content_type("application/json");
+    builder
+}
+
+impl ResponseError for Error {
+    fn status_code(&self) -> StatusCode {
+        match self {
+            Error::Validation(ValidationError::Lib(LibValidationError::SchemaNotFound {
+                ..
+            }))
+            | Error::Validation(ValidationError::Lib(LibValidationError::SchemaNotConfigured {
+                ..
+            })) => StatusCode::NOT_FOUND,
+            Error::Validation(_) => StatusCode::BAD_REQUEST,
+            Error::ValidationList(_) => StatusCode::BAD_REQUEST,
+            Error::Storage(StorageError::SubscriptionNotFound { .. }) => StatusCode::NOT_FOUND,
+            _ => StatusCode::INTERNAL_SERVER_ERROR,
+        }
+    }
+
+    fn error_response(&self) -> HttpResponse {
+        let status_code = self.status_code();
+        let mut res = HttpResponse::build(status_code);
+
+        match self {
+            Error::Validation(err) => res.json(&ApiErrors::validation(err)),
+            Error::ValidationList(errs) => res.json(&ApiErrors::validation_list(errs)),
+            Error::Storage(e @ StorageError::SubscriptionNotFound { .. }) => {
+                res.json(&ApiErrors::service(e))
+            }
+            _ => {
+                error!(
+                    "Sending {} response to client. Internal error: {}",
+                    status_code, self
+                );
+                res.json(ApiErrors::internal())
+            }
         }
     }
 }

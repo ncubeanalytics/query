@@ -8,6 +8,12 @@ impl Drilldown {
             field: field.to_string(),
         }
     }
+    pub fn with_name(name: &str, field: &str) -> Drilldown {
+        Drilldown {
+            field: field.to_string(),
+            name: Some(name.to_string()),
+        }
+    }
 }
 
 impl Metric {
@@ -15,6 +21,15 @@ impl Metric {
         Metric {
             op,
             name: None,
+            filters: vec![],
+        }
+    }
+
+    pub fn with_name(name: &str) -> Metric {
+        Metric {
+            name: Some(name.to_string()),
+            // op doesn't matter in this case.
+            op: MetricOp::Sum { fields: vec![] },
             filters: vec![],
         }
     }

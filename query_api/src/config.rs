@@ -19,6 +19,8 @@ pub enum OlapEngineConfig {
     AzureDW(AzureDWConfig),
     #[serde(rename = "clickhouse")]
     ClickHouse(ClickhouseConfig),
+    #[serde(rename = "spark")]
+    Spark(SparkConfig),
 }
 
 #[derive(Debug, Deserialize)]
@@ -63,20 +65,30 @@ impl Default for ClickhouseConfig {
     }
 }
 
+#[derive(Debug, Clone, Deserialize)]
+pub struct SparkConfig {
+    /// Name of the ODBC configured driver.
+    pub odbc_connection_string: String,
+}
+
 #[derive(Debug, Deserialize)]
+#[serde(default)]
 pub struct ServiceConfig {
-    #[serde(default = "default_address")]
     pub address: SocketAddr,
-    #[serde(default = "default_tenant_id")]
     pub default_tenant_id: i32,
+    pub keepalive_seconds: u64,
+    pub num_workers: usize,
 }
 
-const fn default_tenant_id() -> i32 {
-    1
-}
-
-fn default_address() -> SocketAddr {
-    ([127, 0, 0, 1], 9000).into()
+impl Default for ServiceConfig {
+    fn default() -> Self {
+        Self {
+            address: ([127, 0, 0, 1], 9000).into(),
+            default_tenant_id: 1,
+            keepalive_seconds: 300,
+            num_workers: num_cpus::get_physical(),
+        }
+    }
 }
 
 const fn default_azure_dw_connection_pool_size() -> usize {

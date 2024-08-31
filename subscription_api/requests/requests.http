@@ -15,7 +15,44 @@ Content-Type: application/json
 
 {
   "schema_key": "schema1",
-  "query":{"filters": [{"field": "a", "equal": "lala"}]},
+  "query":{"filters": [{"field": "b", "equal": 1}]},
+  "delivery": {
+    "type": "powerbi_push_dataset",
+    "workspace_id": "a",
+    "dataset_id": "q"
+  }
+}
+
+### Create subscription bad json
+
+POST {{host}}/subscription
+Content-Type: application/json
+
+asdf
+
+### Create subscription invalid query
+
+POST {{host}}/subscription
+Content-Type: application/json
+
+{
+  "schema_key": "schema1",
+  "query":{"qwer": 1},
+  "delivery": {
+    "type": "powerbi_push_dataset",
+    "workspace_id": "a",
+    "dataset_id": "q"
+  }
+}
+
+### Create subscription invalid query
+
+POST {{host}}/subscription
+Content-Type: application/json
+
+{
+  "schema_key": "schema1",
+  "query":{"metrics": [{"op": "sum", "fields": []}]},
   "delivery": {
     "type": "powerbi_push_dataset",
     "workspace_id": "a",
@@ -24,6 +61,7 @@ Content-Type: application/json
 }
 
 
+
 ### Delete subscription
 
-DELETE {{host}}/subscription/2
+DELETE {{host}}/subscription/4
