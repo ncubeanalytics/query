@@ -361,14 +361,10 @@ impl fmt::Display for ValidationError {
                 metric_name, fraction
             ),
             DrilldownFieldNotFound {
-                drilldown_name,
                 field_name,
                 source_kind,
-            } => write!(
-                f,
-                r#""{}" drilldown field "{}" not found in {}"#,
-                drilldown_name, field_name, source_kind
-            ),
+                ..
+            } => write!(f, "field '{}' not found in {}", field_name, source_kind),
             DuplicateColumnName { name } => write!(
                 f,
                 r#"Metric and drilldown names must be unique. "{}" used more than once"#,

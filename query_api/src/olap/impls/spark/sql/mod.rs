@@ -128,28 +128,27 @@ impl Builder {
     /// When `order` any columns outside query.columns will be appended
     /// drilldown first, metrics second.
     fn add_select_columns(&mut self, query: &Query, order: bool) {
-        assert!(!query.metrics.is_empty());
-
-        // Add GROUPING_ID first if needed.
-        if should_add_grouping_sets(query) {
+        let add_grouping = should_add_grouping_sets(query);
+        if add_grouping {
             self.add_grouping_id(&query.drilldown);
         }
 
         if query.columns.is_empty() || !order {
-            self.add_select_drilldowns(&query.drilldown);
-            self.add_metrics(&query.metrics);
+            self.add_select_drilldowns(&query.drilldown, !add_grouping);
+            self.add_metrics(&query.metrics, !add_grouping && query.drilldown.is_empty());
+        } else {
+            let mut columns = get_ordered_columns(query);
+            let is_first_column = !add_grouping;
+            if is_first_column {
+                if let Some(column) = columns.next() {
+                    self.add_column(column);
+                }
+            }
 
-            return;
-        }
-
-        let mut columns = get_ordered_columns(query);
-
-        // There must be at least one column.
-        self.add_column(columns.next().unwrap());
-
-        for column in columns {
-            self.sql.push(',');
-            self.add_column(column);
+            for column in columns {
+                self.sql.push(',');
+                self.add_column(column);
+            }
         }
     }
 
@@ -167,7 +166,7 @@ impl Builder {
             self.sql.push_str(&drilldown.field);
         }
 
-        self.sql.push_str("),");
+        self.sql.push_str(")");
     }
 
     fn add_column<'c>(&mut self, column: Column<'c>) {
@@ -179,10 +178,16 @@ impl Builder {
 
     /// Considering that metrics must be listed after drilldown, the list ends
     /// with a comma.
-    fn add_select_drilldowns(&mut self, drilldowns: &[Drilldown]) {
-        for drilldown in drilldowns {
-            self.add_select_drilldown(drilldown);
+    fn add_select_drilldowns(&mut self, fields: &[Drilldown], is_first_column: bool) {
+        let mut fields_iter = fields.iter();
+        if is_first_column {
+            if let Some(field) = fields_iter.next() {
+                self.add_select_drilldown(field);
+            }
+        }
+        for field in fields_iter {
             self.sql.push(',');
+            self.add_select_drilldown(field);
         }
     }
 
@@ -192,15 +197,13 @@ impl Builder {
         self.sql.push_str(drilldown.final_name());
     }
 
-    fn add_metrics(&mut self, metrics: &[Metric]) {
-        assert!(!metrics.is_empty());
-
+    fn add_metrics(&mut self, metrics: &[Metric], is_first_column: bool) {
         let mut metric_iter = metrics.iter();
-
-        // Add first one without a leading comma.
-        self.add_metric(metric_iter.next().unwrap());
-
-        // Add the rest with commas.
+        if is_first_column {
+            if let Some(metric) = metric_iter.next() {
+                self.add_metric(metric);
+            }
+        }
         for metric in metric_iter {
             self.sql.push(',');
             self.add_metric(metric);
@@ -502,14 +505,10 @@ impl Builder {
     }
 
     fn add_filter_values(&mut self, values: &[&FilterValue]) {
-        assert!(!values.is_empty());
-
         let mut value_iter = values.iter();
-
-        // Add first one without a comma.
-        self.add_filter_value(value_iter.next().unwrap());
-
-        // Add the rest with commas.
+        if let Some(value) = value_iter.next() {
+            self.add_filter_value(value);
+        }
         for value in value_iter {
             self.sql.push(',');
             self.add_filter_value(value);

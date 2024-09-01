@@ -16,3 +16,12 @@ Content-Type: application/json
   {"op": "count"},
   {"op": "count", "distinct_on": ["a"]}
 ]}
+
+### Run query 3
+
+POST {{host}}/query/schema1
+Content-Type: application/json
+
+{
+  "fields": ["a", "b", "s"]
+}

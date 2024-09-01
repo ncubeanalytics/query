@@ -105,7 +105,7 @@ pub enum SourceKind {
 impl<'q> fmt::Display for SourceKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            SourceKind::Schema { key } => write!(f, "schema {}", key),
+            SourceKind::Schema { key } => write!(f, "schema '{}'", key),
             SourceKind::Subquery => write!(f, "subquery"),
         }
     }

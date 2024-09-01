@@ -25,19 +25,19 @@ fn test_empty_queries_panics() {
 #[test]
 fn test_select_drilldown() {
     let cases = [
-        (vec![Drilldown::with_field("dd")], "dd AS dd,"),
+        (vec![Drilldown::with_field("dd")], "dd AS dd"),
         (
             vec![
                 Drilldown::with_name("dd1_name", "dd1_field"),
                 Drilldown::with_field("dd2"),
             ],
-            "dd1_field AS dd1_name,dd2 AS dd2,",
+            "dd1_field AS dd1_name,dd2 AS dd2",
         ),
     ];
 
     for (drilldowns, sql) in cases {
         let mut builder = Builder::new();
-        builder.add_select_drilldowns(&drilldowns);
+        builder.add_select_drilldowns(&drilldowns, true);
 
         assert_eq!(builder.sql, sql);
     }
@@ -287,7 +287,7 @@ fn test_add_metrics_no_filters() {
     );
 
     let mut builder = Builder::new();
-    builder.add_metrics(&metrics);
+    builder.add_metrics(&metrics, true);
 
     assert_eq!(builder.sql, sql);
 }
@@ -343,7 +343,7 @@ fn test_add_metrics_with_filters() {
     );
 
     let mut builder = Builder::new();
-    builder.add_metrics(&metrics);
+    builder.add_metrics(&metrics, true);
 
     assert_eq!(builder.sql, sql);
 }
