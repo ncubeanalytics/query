@@ -3,6 +3,7 @@ use odbc_api::{
     Connection, ConnectionOptions, Environment, Error,
 };
 use once_cell::sync::OnceCell;
+use tracing::debug;
 
 static ODBC_ENV: OnceCell<Environment> = OnceCell::new();
 
@@ -14,8 +15,11 @@ static ODBC_ENV: OnceCell<Environment> = OnceCell::new();
 fn init_odbc_env() -> Result<Environment, Error> {
     // Must be done only once per process before creating an environment
     // https://docs.rs/odbc-api/latest/odbc_api/guide/index.html#connection-pooling
+
+    debug!("Setting up ODBC connection pooling");
     unsafe { Environment::set_connection_pooling(AttrConnectionPooling::DriverAware)? };
 
+    debug!("Setting up the ODBC environment");
     let mut env = Environment::new()?;
     env.set_connection_pooling_matching(AttrCpMatch::Strict)?;
     Ok(env)

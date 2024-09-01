@@ -1,3 +1,4 @@
+use std::time::Duration;
 use tracing::{debug, info};
 
 use common::config::CommonConfig;
@@ -26,6 +27,8 @@ fn main() -> Result<()> {
 
     tokio::runtime::Builder::new_multi_thread()
         .enable_all()
+        // using blocking threads to launch Spark ODBC queries, keep them around for a while
+        .thread_keep_alive(Duration::from_millis(300000 /* 5 min */))
         .build()
         .unwrap()
         .block_on(run(config))
@@ -41,24 +44,22 @@ async fn run(config: Config) -> Result<()> {
 
     match config.olap_engine.clone() {
         OlapEngineConfig::AzureDW(adw_config) => {
+            info!("Starting service with Azure DW OLAP engine.");
             let ado_connection_string =
                 std::fs::read_to_string(&adw_config.ado_connection_string_path)?;
             let adw = AzureDW::new(&ado_connection_string, adw_config.connection_pool_size)?;
-            info!("Starting service with Azure DW OLAP engine.");
             run_service(config, adw).await
         }
 
         OlapEngineConfig::ClickHouse(ch_config) => {
-            let ch = Clickhouse::new(&ch_config)?;
             info!("Starting service with Clickhouse OLAP engine.");
+            let ch = Clickhouse::new(&ch_config)?;
             run_service(config, ch).await
         }
 
         OlapEngineConfig::Spark(spark_config) => {
-            let spark = Spark::new(spark_config)?;
-
             info!("Starting service with Spark OLAP engine.");
-
+            let spark = Spark::new(spark_config)?;
             run_service(config, spark).await
         }
     }
