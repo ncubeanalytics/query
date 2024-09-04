@@ -11,7 +11,6 @@ use tracing::debug;
 
 use lib::validate::ExtendedQueries;
 
-use crate::config::SparkConfig;
 use crate::olap::Olap;
 
 mod error;
@@ -88,9 +87,9 @@ pub struct Spark {
 }
 
 impl Spark {
-    pub fn new(config: SparkConfig) -> Result<Self> {
+    pub fn new(odbc_connection_string: &str) -> Result<Self> {
         Ok(Self {
-            odbc: ODBC::new(&config.odbc_connection_string)?,
+            odbc: ODBC::new(odbc_connection_string)?,
         })
     }
 }

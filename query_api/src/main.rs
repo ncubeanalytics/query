@@ -59,7 +59,9 @@ async fn run(config: Config) -> Result<()> {
 
         OlapEngineConfig::Spark(spark_config) => {
             info!("Starting service with Spark OLAP engine.");
-            let spark = Spark::new(spark_config)?;
+            let odbc_connection_string =
+                std::fs::read_to_string(&spark_config.odbc_connection_string_path)?;
+            let spark = Spark::new(&odbc_connection_string)?;
             run_service(config, spark).await
         }
     }
