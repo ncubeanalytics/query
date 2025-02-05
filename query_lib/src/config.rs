@@ -3,16 +3,11 @@ use std::collections::HashMap;
 
 #[derive(Clone, Default, Debug, Deserialize)]
 #[serde(default)]
-pub struct KafkaSecrets {
-    pub sasl_password_path: Option<String>,
-}
-#[derive(Clone, Default, Debug, Deserialize)]
-#[serde(default)]
 pub struct LibrdkafkaConfig {
     #[serde(default)]
     pub config: HashMap<String, String>,
     #[serde(default)]
-    pub secrets: KafkaSecrets,
+    pub config_from_file: HashMap<String, String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]

@@ -1,7 +1,7 @@
 //! Schema definition related logic, task and structs.
 
 use std::collections::HashMap;
-use std::fmt;
+use std::{fmt, fs};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -120,9 +120,9 @@ fn create_schema_consumer_config(librdkafka: &LibrdkafkaConfig) -> ClientConfig 
     for (key, value) in &librdkafka.config {
         config.set(key, value);
     }
-    if let Some(sasl_password_path) = &librdkafka.secrets.sasl_password_path {
-        let content = std::fs::read_to_string(sasl_password_path).unwrap();
-        config.set("sasl.password", content);
+    for (key, path) in &librdkafka.config_from_file {
+        let value = fs::read_to_string(path).unwrap();
+        config.set(key, value);
     }
     // configure group.id to a unique random identifier, making sure this is an exclusive
     // consumer group not shared with any other consumer
